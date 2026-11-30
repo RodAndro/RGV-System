@@ -35,6 +35,17 @@
                 if (!response.ok) return;
                 this.unreadCount = 0;
                 this.notifications = [];
+                window.dispatchEvent(new CustomEvent('rgv-notifications-updated', {
+                    detail: {
+                        count: 0,
+                        request_updates: {
+                            work_request: false,
+                            borrow_request: false,
+                            work_request_count: 0,
+                            borrow_request_count: 0,
+                        },
+                    },
+                }));
             } catch(e) {} finally {
                 this.markAllInFlight = false;
             }

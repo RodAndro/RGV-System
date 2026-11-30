@@ -25,7 +25,8 @@ class BookingTimeDisplayTest extends TestCase
             'preferred_time' => '18:30:00',
         ]);
 
-        $this->get(route('booking.track', $booking->reference_number))
+        $this->followingRedirects()
+            ->get(route('booking.track', $booking->reference_number))
             ->assertOk()
             ->assertSee('6:30 PM')
             ->assertDontSee('18:30:00');
@@ -89,7 +90,8 @@ class BookingTimeDisplayTest extends TestCase
             ->assertOk()
             ->assertSee('2026-10-05T18:30:00', false);
 
-        $this->get(route('booking.track', $booking->reference_number))
+        $this->followingRedirects()
+            ->get(route('booking.track', $booking->reference_number))
             ->assertOk()
             ->assertSee('Approved')
             ->assertSee('6:30 PM');

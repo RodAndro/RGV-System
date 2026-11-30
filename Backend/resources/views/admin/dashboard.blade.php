@@ -12,10 +12,6 @@
                 <p class="font-sans text-base font-semibold text-gray-800 dark:text-gray-100">RGV Multi-Tech Services</p>
                 <p class="mt-1 font-sans text-sm font-normal text-gray-500 dark:text-gray-400">A current view of requests, inventory, and team operations.</p>
             </div>
-            <a href="{{ route('admin.bookings.index') }}" class="inline-flex items-center gap-2 self-start rounded-lg bg-[#0f6f9d] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0a5c83] sm:self-auto">
-                <i class="fas fa-list-check"></i>
-                View work requests
-            </a>
         </div>
 
         <div class="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-5">

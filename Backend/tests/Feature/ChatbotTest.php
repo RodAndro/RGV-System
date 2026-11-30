@@ -358,12 +358,12 @@ class ChatbotTest extends TestCase
             $this->postJson('/api/chatbot/query', ['message' => $question])
                 ->assertOk()
                 ->assertJsonPath('success', true)
-                ->assertJsonPath('response', fn (string $text) => ! str_contains($text, 'I\'m sorry, but I can only assist'));
+                ->assertJsonPath('response', fn (string $text) => ! str_contains($text, 'outside the scope of the system\'s data'));
         }
     }
 
     private static function rejectionSentence(): string
     {
-        return "I'm sorry, but I can only assist with inquiries related to the Admin Dashboard's Reports module. You may ask me about reports, statistics, analytics, report summaries, or other report-related information.";
+        return "I'm sorry, but that request is outside the scope of the system's data and available records, so I can't process it.";
     }
 }

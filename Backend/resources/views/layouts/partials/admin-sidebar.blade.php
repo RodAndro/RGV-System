@@ -1,17 +1,20 @@
 <aside class="w-72 bg-[#0f6f9d] border-r border-[#0a5c83] h-full shadow-xl flex flex-col transition-colors duration-300">
     <div class="px-4 pt-4 pb-2 flex-1 overflow-y-auto">
-        <div class="flex items-center mb-4">
-            <img src="{{ asset('images/RGV-Logo.png') }}" alt="RGV Multi-Tech Services logo" class="w-10 h-10 rounded-lg object-cover shadow-lg shadow-blue-500/20 flex-shrink-0">
-            <span class="font-bold text-base text-white ml-2 transition-colors">RGV Multi-Tech Services</span>
+        <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center min-w-0">
+                <img src="{{ asset('images/RGV-Logo.png') }}" alt="RGV Multi-Tech Services logo" class="w-10 h-10 rounded-lg object-cover shadow-lg shadow-blue-500/20 flex-shrink-0">
+                <span class="font-bold text-base text-white ml-2 truncate transition-colors">RGV Multi-Tech Services</span>
+            </div>
+            @include('layouts.partials.sidebar-hide-button')
         </div>
         <nav aria-label="Admin Navigation" class="space-y-0.5" x-data="{
-            hasNewWorkRequest: false,
-            hasNewBorrowRequest: false,
+            workRequestCount: 0,
+            borrowRequestCount: 0,
             init() {
                 window.addEventListener('rgv-notifications-updated', (event) => {
                     const updates = event.detail.request_updates || {};
-                    this.hasNewWorkRequest = Boolean(updates.work_request);
-                    this.hasNewBorrowRequest = Boolean(updates.borrow_request);
+                    this.workRequestCount = Number(updates.work_request_count || 0);
+                    this.borrowRequestCount = Number(updates.borrow_request_count || 0);
                 });
             }
         }">
@@ -24,7 +27,7 @@
             <div class="nav-section">
                 <a href="{{ route('admin.bookings.index') }}" class="sidebar-link-mantis {{ request()->routeIs('admin.bookings.*') ? 'sidebar-link-active-mantis' : '' }}">
                     <i class="fas fa-calendar-alt mr-3 w-5"></i>Work Request
-                    <span x-cloak x-show="hasNewWorkRequest" class="ml-auto h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white/30" role="status" aria-label="Unseen work request updates"></span>
+                    <span x-cloak x-show="workRequestCount > 0" x-text="workRequestCount" class="ml-auto flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white" role="status" aria-label="Unseen work request updates"></span>
                 </a>
             </div>
 
@@ -37,7 +40,7 @@
             <div class="nav-section">
                 <a href="{{ route('admin.borrow-requests.index') }}" class="sidebar-link-mantis {{ request()->routeIs('admin.borrow-requests.*') ? 'sidebar-link-active-mantis' : '' }}">
                     <i class="fas fa-hand-holding mr-3 w-5"></i>Borrow Requests
-                    <span x-cloak x-show="hasNewBorrowRequest" class="ml-auto h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white/30" role="status" aria-label="Unseen borrow request updates"></span>
+                    <span x-cloak x-show="borrowRequestCount > 0" x-text="borrowRequestCount" class="ml-auto flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold leading-none text-white" role="status" aria-label="Unseen borrow request updates"></span>
                 </a>
             </div>
 

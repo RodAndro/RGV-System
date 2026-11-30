@@ -2,6 +2,8 @@
 
 @section('title', 'Backups')
 
+@section('header', 'Backups')
+
 @section('content')
 <div class="p-4 md:p-8 space-y-6">
     @if($errors->any())
@@ -12,17 +14,15 @@
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h1 class="text-2xl font-semibold text-gray-800 dark:text-gray-100">Backups</h1>
             <div class="flex flex-wrap gap-2">
-                <a href="{{ route('admin.backups.settings') }}" class="btn-mantis-outline px-4 py-2 text-sm">
+                <button type="button" @click="$dispatch('open-modal', 'backup-settings')" class="btn-mantis-outline px-4 py-2 text-sm">
                     <i class="fas fa-cog mr-1"></i>Settings
-                </a>
-                <form method="POST" action="{{ route('admin.backups.run') }}">
-                    @csrf
-                    <button class="btn-mantis px-4 py-2 text-sm"><i class="fas fa-database mr-1"></i>Create Backup</button>
-                </form>
-                <form method="POST" action="{{ route('admin.backups.export') }}">
-                    @csrf
-                    <button class="rounded-lg border border-[#2563eb] px-3 py-2 text-xs font-medium text-[#2563eb] hover:bg-[#eff6ff] dark:hover:bg-blue-900/20 transition-colors"><i class="fas fa-file-export mr-1"></i>Export ZIP</button>
-                </form>
+                </button>
+                <button type="button" @click="$dispatch('open-modal', 'backup-run')" class="btn-mantis px-4 py-2 text-sm">
+                    <i class="fas fa-database mr-1"></i>Create Backup
+                </button>
+                <button type="button" @click="$dispatch('open-modal', 'backup-export')" class="rounded-lg border border-[#2563eb] px-3 py-2 text-xs font-medium text-[#2563eb] hover:bg-[#eff6ff] dark:hover:bg-blue-900/20 transition-colors">
+                    <i class="fas fa-file-export mr-1"></i>Export ZIP
+                </button>
                 <button type="button" @click="$dispatch('open-modal', 'clear-backup-records')" class="rounded-lg bg-red-50 dark:bg-red-900/20 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
                     <i class="fas fa-trash mr-1"></i>Clear All
                 </button>
@@ -72,13 +72,20 @@
             <tbody>
                 @forelse($backups as $backup)
                     <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                        <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-700 dark:text-gray-300">{{ $backup->created_at }}</td>
+                        <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-700 dark:text-gray-300">
+                            {{ $backup->created_at?->format('M d, Y - g:i A') }}
+                            @if($backup->completed_at)
+                                <span class="block text-[11px] text-gray-400">finished {{ $backup->completed_at->format('M d, Y - g:i A') }}</span>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-700 dark:text-gray-300">{{ $backup->disk }}</td>
                         <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700">
                             @if($backup->status === 'success')
                                 <span class="badge-mantis-success">Success</span>
                             @elseif($backup->status === 'failed')
                                 <span class="badge-mantis-danger">Failed</span>
+                            @elseif($backup->status === 'expired')
+                                <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">Expired</span>
                             @elseif($backup->status === 'processing' || $backup->status === 'queued')
                                 <span class="badge-mantis-warning">{{ ucfirst($backup->status) }}</span>
                             @else
@@ -128,7 +135,10 @@
         </div>
     </section>
 </div>
-<x-confirm-action-modal name="clear-backup-records" action="{{ route('admin.backups.clear-all') }}" title="Confirm Deletion" message="Delete all backup records? This action cannot be undone." confirmText="Clear All Backups" icon="fa-trash" />
+<x-confirm-action-modal name="backup-settings" action="{{ route('admin.backups.settings.verify') }}" title="Open Backup Settings" message="Enter your password to open backup settings." confirmText="Open Settings" icon="fa-cog" passwordRequired confirmationKey="backup-settings" :show="$errors->has('password') && old('_confirmation_action') === 'backup-settings'" />
+<x-confirm-action-modal name="backup-run" action="{{ route('admin.backups.run') }}" title="Create Backup" message="Enter your password to create a new database backup." confirmText="Create Backup" icon="fa-database" passwordRequired confirmationKey="backup-run" :show="$errors->has('password') && old('_confirmation_action') === 'backup-run'" />
+<x-confirm-action-modal name="backup-export" action="{{ route('admin.backups.export') }}" title="Export Backup ZIP" message="Enter your password to create and download a backup ZIP." confirmText="Export ZIP" icon="fa-file-export" passwordRequired confirmationKey="backup-export" :show="$errors->has('password') && old('_confirmation_action') === 'backup-export'" />
+<x-confirm-action-modal name="clear-backup-records" action="{{ route('admin.backups.clear-all') }}" title="Clear All Backups" message="Enter your password to delete all backup records. This action cannot be undone." confirmText="Clear All Backups" icon="fa-trash" passwordRequired confirmationKey="backup-clear" :show="$errors->has('password') && old('_confirmation_action') === 'backup-clear'" />
 <x-confirm-action-modal name="restore-backup" action="{{ route('admin.backups.import') }}" title="Confirm Database Restore" message="Restoring this backup replaces the current database contents. Choose the backup ZIP to continue." confirmText="Import and Restore" icon="fa-upload" enctype="multipart/form-data" confirmClass="bg-red-600 hover:bg-red-700">
     <label for="backup-file" class="block text-sm font-semibold text-gray-700 mb-2">Backup ZIP</label>
     <input id="backup-file" name="file" type="file" accept=".zip,application/zip" required class="block w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">

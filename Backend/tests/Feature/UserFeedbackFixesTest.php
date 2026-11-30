@@ -38,7 +38,7 @@ class UserFeedbackFixesTest extends TestCase
         $response1->assertRedirect();
 
         $booking1 = Booking::where('email', 'john.doe@example.com')->firstOrFail();
-        $response1->assertRedirect(route('booking.track', $booking1->reference_number));
+        $response1->assertRedirect(route('booking.form', ['reference' => $booking1->reference_number]) . '#booking-details-view');
 
         // Second submission by same customer (should create a second distinct record, not redirect to first)
         $payload['reason'] = 'Second booking request';
@@ -54,7 +54,7 @@ class UserFeedbackFixesTest extends TestCase
         $this->assertNotEquals($booking1->reference_number, $booking2->reference_number);
         $this->assertSame('First booking request', $booking1->reason);
         $this->assertSame('Second booking request', $booking2->reason);
-        $response2->assertRedirect(route('booking.track', $booking2->reference_number));
+        $response2->assertRedirect(route('booking.form', ['reference' => $booking2->reference_number]) . '#booking-details-view');
     }
 
     public function test_trashed_records_appear_in_reports_with_status_removed(): void

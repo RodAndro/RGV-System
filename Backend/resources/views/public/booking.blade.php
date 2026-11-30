@@ -133,6 +133,39 @@
             from { opacity: 0; transform: translateY(4px); }
             to { opacity: 1; transform: translateY(0); }
         }
+        .location-menu {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 100%;
+            margin-top: 4px;
+            max-height: 240px;
+            overflow-y: auto;
+            background: #fff;
+            border: 1px solid #dbe4ea;
+            border-radius: 12px;
+            box-shadow: 0 12px 28px -18px rgba(15, 45, 65, 0.45);
+            z-index: 60;
+        }
+        .location-option {
+            display: block;
+            width: 100%;
+            padding: 9px 12px;
+            text-align: left;
+            font-size: 13px;
+            color: #1f2937;
+            transition: background .12s ease, color .12s ease;
+        }
+        .location-option:hover,
+        .location-option.is-active {
+            background: #eff6ff;
+            color: #0f6f9d;
+        }
+        .location-empty {
+            padding: 10px 12px;
+            font-size: 12px;
+            color: #6b7280;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#f5f8fb] text-slate-800 antialiased">
@@ -162,7 +195,7 @@
                     @if($trackedBooking)
                         <a href="#track-section" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0f6f9d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0a5c83]"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Track a booking</a>
                     @else
-                        <a href="#booking-form-view" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0f6f9d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0a5c83]"><i class="fas fa-calendar-check" aria-hidden="true"></i> Start a request</a>
+                        <a href="#booking-form-view" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0f6f9d] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0a5c83]"><i class="fas fa-calendar-check" aria-hidden="true"></i> Avail a service</a>
                     @endif
                     <span class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 py-3 text-xs font-semibold text-slate-600"><i class="far fa-clock text-[#0f6f9d]" aria-hidden="true"></i> Office hours: 8:00 AM–5:00 PM</span>
                 </div>
@@ -410,21 +443,26 @@
         </div>
 
         <!-- 3. Dynamic Booking Section: Book an Appointment Submission Form View -->
-        <div id="booking-form-view" class="{{ $trackedBooking ? 'hidden' : '' }} card-mantis p-6 sm:p-8 fade-in">
+        <div id="booking-form-view" class="{{ $trackedBooking ? 'hidden' : '' }} card-mantis p-6 sm:p-8 border border-sky-100 fade-in">
             <!-- Form Section Header -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 mb-5 border-b border-gray-100">
-                <div>
-                    <h2 class="text-2xl font-extrabold text-gray-900">Request an appointment</h2>
-                    <p class="text-sm text-gray-600 mt-0.5">Tell us about the service you need and your preferred visit time.</p>
+            <div class="flex flex-col gap-3 pb-5 mb-5 border-b border-gray-100 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[#0f6f9d]/10 text-[#0f6f9d]">
+                        <i class="fas fa-calendar-check text-lg" aria-hidden="true"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-800">Avail a service</h2>
+                        <p class="text-xs text-gray-500">Tell us about the service you need and your preferred visit time.</p>
+                    </div>
                 </div>
-                <div class="mt-2 sm:mt-0 text-xs font-medium text-[#0f6f9d] bg-sky-50 px-3 py-1.5 rounded-lg border border-sky-100 flex items-center gap-1.5">
-                    <i class="fas fa-clock"></i> Office Hours: 8:00 AM - 5:00 PM
-                </div>
+                <span class="inline-flex items-center gap-1.5 self-start rounded-lg border border-sky-100 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-[#0f6f9d] sm:self-auto">
+                    <i class="far fa-clock" aria-hidden="true"></i> Office hours: 8:00 AM – 5:00 PM
+                </span>
             </div>
 
             @if($errors->any())
-                <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl mb-4 text-sm">
-                    <ul class="list-disc list-inside space-y-1">
+                <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <ul class="list-inside list-disc space-y-1">
                         @foreach($errors->all() as $error)
                             <li>{{ $error }}</li>
                         @endforeach
@@ -434,39 +472,65 @@
 
             <form id="booking-form" action="{{ route('booking.store') }}" method="POST" onsubmit="return openBookingReview(event)">
                 @csrf
-                <!-- 2-Column Responsive Form Grid -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-                    <!-- Column 1: Personal & Service Information -->
-                    <div class="space-y-4">
-                        <!-- Full Name -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Full Name *</label>
-                            <input type="text" name="full_name" value="{{ old('full_name') }}" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm"
-                                placeholder="Enter your full name">
-                        </div>
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <!-- First Name -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-user mr-1.5 text-gray-400" aria-hidden="true"></i>First Name <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="text" name="first_name" value="{{ old('first_name') }}" required maxlength="100"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Enter your first name">
+                    </label>
 
-                        <!-- Email Address -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Email Address *</label>
-                            <input type="email" name="email" value="{{ old('email') }}" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm"
-                                placeholder="Enter your email">
-                        </div>
+                    <!-- Middle Initial -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-signature mr-1.5 text-gray-400" aria-hidden="true"></i>M.I.
+                        </span>
+                        <input type="text" name="middle_initial" value="{{ old('middle_initial') }}" maxlength="10"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="M.">
+                    </label>
 
-                        <!-- Contact Number -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Contact Number *</label>
-                            <input type="text" name="contact_number" value="{{ old('contact_number') }}" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm"
-                                placeholder="Enter your contact number">
-                        </div>
+                    <!-- Surname -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-user-tag mr-1.5 text-gray-400" aria-hidden="true"></i>Surname <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="text" name="surname" value="{{ old('surname') }}" required maxlength="100"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Enter your last name">
+                    </label>
 
-                        <!-- Purpose Category -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Purpose Category *</label>
-                            <select name="purpose_category" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm">
+                    <!-- Email -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-envelope mr-1.5 text-gray-400" aria-hidden="true"></i>Email Address <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="email" name="email" value="{{ old('email') }}" required
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Enter your email">
+                    </label>
+
+                    <!-- Contact -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-phone mr-1.5 text-gray-400" aria-hidden="true"></i>Contact Number <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="text" name="contact_number" value="{{ old('contact_number') }}" required
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Enter your contact number">
+                    </label>
+
+                    <!-- Purpose -->
+                    <div class="rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <label for="purpose_category" class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-tag mr-1.5 text-gray-400" aria-hidden="true"></i>Purpose Category <span class="ml-0.5 text-red-500">*</span>
+                        </label>
+                        <div class="relative">
+                            <select name="purpose_category" id="purpose_category" required
+                                class="w-full appearance-none border-0 bg-transparent p-0 pr-5 text-sm font-semibold text-gray-800 focus:outline-none focus:ring-0">
                                 <option value="">Select category</option>
                                 <option value="equipment-repair" {{ old('purpose_category') == 'equipment-repair' ? 'selected' : '' }}>Equipment Repair</option>
                                 <option value="tool-rental" {{ old('purpose_category') == 'tool-rental' ? 'selected' : '' }}>Tool Rental</option>
@@ -474,104 +538,186 @@
                                 <option value="maintenance" {{ old('purpose_category') == 'maintenance' ? 'selected' : '' }}>Maintenance Service</option>
                                 <option value="other" {{ old('purpose_category') == 'other' ? 'selected' : '' }}>Other</option>
                             </select>
+                            <i class="fas fa-chevron-down pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-xs text-gray-400" aria-hidden="true"></i>
                         </div>
                     </div>
 
-                    <!-- Column 2: Schedule & Request Details -->
-                    <div class="space-y-4">
-                        <!-- Preferred Date & Time Inline -->
-                        <div class="grid grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5">Preferred Date *</label>
-                                <input type="date" name="preferred_date" value="{{ old('preferred_date') }}" required min="{{ date('Y-m-d', strtotime('+1 day')) }}"
-                                    class="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm">
+                    <!-- Preferred Date -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-calendar-day mr-1.5 text-gray-400" aria-hidden="true"></i>Preferred Date <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="date" name="preferred_date" value="{{ old('preferred_date') }}" required min="{{ date('Y-m-d', strtotime('+1 day')) }}"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 focus:outline-none focus:ring-0">
+                    </label>
+
+                    <!-- Preferred Time -->
+                    <div class="relative rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10" id="time-picker-wrapper">
+                        <label class="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <span class="flex items-center"><i class="fas fa-clock mr-1.5 text-gray-400" aria-hidden="true"></i>Preferred Time <span class="ml-0.5 text-red-500">*</span></span>
+                            <span class="text-[10px] font-medium normal-case tracking-normal text-[#0f6f9d]">8:00 AM – 5:00 PM</span>
+                        </label>
+
+                        <button type="button" id="time-picker-btn" onclick="toggleTimeDropdown()"
+                            class="flex w-full items-center justify-between border-0 bg-transparent p-0 text-left text-sm font-semibold focus:outline-none focus:ring-0">
+                            @php
+                                $timeSlots = [
+                                    '08:00' => '8:00 AM',
+                                    '08:30' => '8:30 AM',
+                                    '09:00' => '9:00 AM',
+                                    '09:30' => '9:30 AM',
+                                    '10:00' => '10:00 AM',
+                                    '10:30' => '10:30 AM',
+                                    '11:00' => '11:00 AM',
+                                    '11:30' => '11:30 AM',
+                                    '12:00' => '12:00 PM',
+                                    '12:30' => '12:30 PM',
+                                    '13:00' => '1:00 PM',
+                                    '13:30' => '1:30 PM',
+                                    '14:00' => '2:00 PM',
+                                    '14:30' => '2:30 PM',
+                                    '15:00' => '3:00 PM',
+                                    '15:30' => '3:30 PM',
+                                    '16:00' => '4:00 PM',
+                                    '16:30' => '4:30 PM',
+                                    '17:00' => '5:00 PM',
+                                ];
+                                $selectedTimeVal = old('preferred_time', '');
+                                $selectedTimeText = $selectedTimeVal && isset($timeSlots[$selectedTimeVal]) ? $timeSlots[$selectedTimeVal] : '';
+                            @endphp
+                            <span id="time-picker-label" class="{{ $selectedTimeText ? 'text-gray-800' : 'text-gray-400 font-normal' }}">
+                                {{ $selectedTimeText ?: 'Select appointment time' }}
+                            </span>
+                            <i id="time-picker-arrow" class="fas fa-chevron-down text-xs text-gray-400 transition-transform duration-200" aria-hidden="true"></i>
+                        </button>
+
+                        <input type="hidden" name="preferred_time" id="preferred_time" value="{{ $selectedTimeVal }}" required>
+
+                        <div id="time-picker-menu" class="fade-in absolute left-0 right-0 top-full z-50 mt-1.5 hidden w-full overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+                            <div class="flex items-center justify-between border-b border-gray-100 bg-gray-50/80 p-2 text-xs text-gray-600">
+                                <span class="flex items-center gap-1.5 font-semibold"><i class="fas fa-clock text-[#0f6f9d]"></i> Available Slots</span>
                             </div>
-                            <div class="relative" id="time-picker-wrapper">
-                                <label class="block text-sm font-medium text-gray-700 mb-1.5 flex items-center justify-between">
-                                    <span>Preferred Time *</span>
-                                    <span class="text-xs text-[#0f6f9d] font-normal">8:00 AM - 5:00 PM</span>
-                                </label>
-
-                                <button type="button" id="time-picker-btn" onclick="toggleTimeDropdown()"
-                                    class="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm flex items-center justify-between text-left">
-                                    @php
-                                        $timeSlots = [
-                                            '08:00' => '8:00 AM',
-                                            '08:30' => '8:30 AM',
-                                            '09:00' => '9:00 AM',
-                                            '09:30' => '9:30 AM',
-                                            '10:00' => '10:00 AM',
-                                            '10:30' => '10:30 AM',
-                                            '11:00' => '11:00 AM',
-                                            '11:30' => '11:30 AM',
-                                            '12:00' => '12:00 PM',
-                                            '12:30' => '12:30 PM',
-                                            '13:00' => '1:00 PM',
-                                            '13:30' => '1:30 PM',
-                                            '14:00' => '2:00 PM',
-                                            '14:30' => '2:30 PM',
-                                            '15:00' => '3:00 PM',
-                                            '15:30' => '3:30 PM',
-                                            '16:00' => '4:00 PM',
-                                            '16:30' => '4:30 PM',
-                                            '17:00' => '5:00 PM',
-                                        ];
-                                        $selectedTimeVal = old('preferred_time', '');
-                                        $selectedTimeText = $selectedTimeVal && isset($timeSlots[$selectedTimeVal]) ? $timeSlots[$selectedTimeVal] : '';
-                                    @endphp
-                                    <span id="time-picker-label" class="{{ $selectedTimeText ? 'text-gray-900 font-medium' : 'text-gray-500' }}">
-                                        {{ $selectedTimeText ?: 'Select appointment time' }}
-                                    </span>
-                                    <i id="time-picker-arrow" class="fas fa-chevron-down text-gray-400 text-xs transition-transform duration-200"></i>
-                                </button>
-
-                                <input type="hidden" name="preferred_time" id="preferred_time" value="{{ $selectedTimeVal }}" required>
-
-                                <!-- Custom Compact Time Menu (Capped Size & Clean 2 Columns) -->
-                                <div id="time-picker-menu" class="hidden absolute left-0 right-0 top-full mt-1.5 z-50 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden fade-in w-full">
-                                    <div class="p-2 border-b border-gray-100 bg-gray-50/80 flex items-center justify-between text-xs text-gray-600">
-                                        <span class="font-semibold flex items-center gap-1.5"><i class="fas fa-clock text-[#0f6f9d]"></i> Available Slots</span>
-                                    </div>
-                                    <div class="p-2 max-h-52 overflow-y-auto grid grid-cols-2 gap-1.5">
-                                        @foreach($timeSlots as $slotValue => $slotLabel)
-                                            <button type="button"
-                                                onclick="selectTimeSlot('{{ $slotValue }}', '{{ $slotLabel }}')"
-                                                data-slot="{{ $slotValue }}"
-                                                class="time-option-btn text-xs py-2 px-2.5 rounded-lg text-center font-medium transition-all border {{ $selectedTimeVal == $slotValue ? 'bg-[#0f6f9d] text-white border-[#0f6f9d] shadow-xs' : 'text-gray-700 bg-white border-gray-100 hover:bg-sky-50 hover:text-[#0f6f9d] hover:border-sky-200' }}">
-                                                {{ $slotLabel }}
-                                            </button>
-                                        @endforeach
-                                    </div>
-                                </div>
+                            <div class="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto p-2">
+                                @foreach($timeSlots as $slotValue => $slotLabel)
+                                    <button type="button"
+                                        onclick="selectTimeSlot('{{ $slotValue }}', '{{ $slotLabel }}')"
+                                        data-slot="{{ $slotValue }}"
+                                        class="time-option-btn rounded-lg border px-2.5 py-2 text-center text-xs font-medium transition-all {{ $selectedTimeVal == $slotValue ? 'border-[#0f6f9d] bg-[#0f6f9d] text-white shadow-xs' : 'border-gray-100 bg-white text-gray-700 hover:border-sky-200 hover:bg-sky-50 hover:text-[#0f6f9d]' }}">
+                                        {{ $slotLabel }}
+                                    </button>
+                                @endforeach
                             </div>
-                        </div>
-
-                        <!-- Address -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Address *</label>
-                            <textarea name="address" rows="2" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm"
-                                placeholder="Enter your complete address">{{ old('address') }}</textarea>
-                        </div>
-
-                        <!-- Reason / Description -->
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1.5">Reason / Description *</label>
-                            <textarea name="reason" rows="2" required
-                                class="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#0f6f9d] focus:border-[#0f6f9d] transition-all bg-gray-50 text-sm"
-                                placeholder="Please describe your request in detail">{{ old('reason') }}</textarea>
                         </div>
                     </div>
+
+                    <!-- Address heading -->
+                    <div class="mt-1 flex items-center gap-2 border-t border-gray-100 pt-4 md:col-span-2">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-[#0f6f9d]/10 text-[#0f6f9d]">
+                            <i class="fas fa-location-dot text-xs" aria-hidden="true"></i>
+                        </span>
+                        <h3 class="text-sm font-bold text-gray-800">Service Address</h3>
+                    </div>
+
+                    <!-- Region -->
+                    <div class="relative rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10" data-location-picker="region" data-endpoint="{{ route('locations.regions') }}">
+                        <label class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-map mr-1.5 text-gray-400" aria-hidden="true"></i>Region <span class="ml-0.5 text-red-500">*</span>
+                        </label>
+                        <input type="text" data-location-input autocomplete="off" required value="{{ old('region') }}"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Type or select a region">
+                        <input type="hidden" name="region_code" id="region_code" value="{{ old('region_code') }}">
+                        <input type="hidden" name="region" id="region_name" value="{{ old('region') }}">
+                        <div data-location-menu class="location-menu hidden"></div>
+                    </div>
+
+                    <!-- Province -->
+                    <div class="relative rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10" data-location-picker="province" data-endpoint="{{ route('locations.provinces') }}" data-parent-region="region_code">
+                        <label class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-map-location-dot mr-1.5 text-gray-400" aria-hidden="true"></i>Province <span class="ml-1 text-[10px] font-medium normal-case tracking-normal text-gray-400">(optional)</span>
+                        </label>
+                        <input type="text" data-location-input autocomplete="off" value="{{ old('province') }}"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Type or select a province">
+                        <input type="hidden" name="province_code" id="province_code" value="{{ old('province_code') }}">
+                        <input type="hidden" name="province" id="province_name" value="{{ old('province') }}">
+                        <div data-location-menu class="location-menu hidden"></div>
+                    </div>
+
+                    <!-- City / Municipality -->
+                    <div class="relative rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10" data-location-picker="city" data-endpoint="{{ route('locations.cities') }}" data-parent-region="region_code" data-parent-province="province_code">
+                        <label class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-city mr-1.5 text-gray-400" aria-hidden="true"></i>City / Municipality <span class="ml-0.5 text-red-500">*</span>
+                        </label>
+                        <input type="text" data-location-input autocomplete="off" required value="{{ old('city_municipality') }}"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Type or select a city or municipality">
+                        <input type="hidden" name="city_municipality_code" id="city_municipality_code" value="{{ old('city_municipality_code') }}">
+                        <input type="hidden" name="city_municipality" id="city_municipality_name" value="{{ old('city_municipality') }}">
+                        <div data-location-menu class="location-menu hidden"></div>
+                    </div>
+
+                    <!-- Barangay -->
+                    <div class="relative rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10" data-location-picker="barangay" data-endpoint="{{ route('locations.barangays') }}" data-parent-city="city_municipality_code">
+                        <label class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-house-chimney mr-1.5 text-gray-400" aria-hidden="true"></i>Barangay <span class="ml-0.5 text-red-500">*</span>
+                        </label>
+                        <input type="text" data-location-input autocomplete="off" required value="{{ old('barangay') }}"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Type or select a barangay">
+                        <input type="hidden" name="barangay_code" id="barangay_code" value="{{ old('barangay_code') }}">
+                        <input type="hidden" name="barangay" id="barangay_name" value="{{ old('barangay') }}">
+                        <div data-location-menu class="location-menu hidden"></div>
+                    </div>
+
+                    <!-- Street Address -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10 md:col-span-2">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-road mr-1.5 text-gray-400" aria-hidden="true"></i>Street Address <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <input type="text" name="street_address" value="{{ old('street_address') }}" required maxlength="255"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="House number, street name, subdivision or building">
+                    </label>
+
+                    <!-- Street Address Line 2 -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-building mr-1.5 text-gray-400" aria-hidden="true"></i>Street Address Line 2
+                        </span>
+                        <input type="text" name="street_address_line2" value="{{ old('street_address_line2') }}" maxlength="255"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Apartment, unit, floor, landmark">
+                    </label>
+
+                    <!-- Postal -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-mail-bulk mr-1.5 text-gray-400" aria-hidden="true"></i>Postal / ZIP Code
+                        </span>
+                        <input type="text" name="postal_code" id="postal_code" value="{{ old('postal_code') }}" inputmode="numeric" maxlength="4"
+                            class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Auto-filled when available">
+                    </label>
+
+                    <!-- Reason -->
+                    <label class="block rounded-xl border border-gray-100 bg-gray-50/90 p-3.5 transition focus-within:border-[#0f6f9d] focus-within:ring-2 focus-within:ring-[#0f6f9d]/10 md:col-span-2">
+                        <span class="mb-1 flex items-center text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                            <i class="fas fa-align-left mr-1.5 text-gray-400" aria-hidden="true"></i>Reason / Description <span class="ml-0.5 text-red-500">*</span>
+                        </span>
+                        <textarea name="reason" rows="3" required
+                            class="w-full resize-none border-0 bg-transparent p-0 text-sm font-semibold text-gray-800 placeholder:font-normal placeholder:text-gray-400 focus:outline-none focus:ring-0"
+                            placeholder="Please describe your request in detail">{{ old('reason') }}</textarea>
+                    </label>
                 </div>
 
                 <!-- Submit Footer Bar -->
-                <div class="mt-6 pt-5 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <span class="text-xs text-gray-500 flex items-center">
-                        <i class="fas fa-shield-alt text-[#0f6f9d] mr-1.5 text-sm"></i> Your information is kept confidential and will only be used for this service.
+                <div class="mt-6 flex flex-col items-center justify-between gap-4 border-t border-gray-100 pt-5 sm:flex-row">
+                    <span class="flex items-center text-xs text-gray-500">
+                        <i class="fas fa-shield-alt mr-1.5 text-sm text-[#0f6f9d]" aria-hidden="true"></i> Your information is kept confidential and will only be used for this service.
                     </span>
-                    <button type="submit"
-                        class="w-full sm:w-auto btn-mantis px-8 py-3 text-sm font-semibold">
-                        <i class="fas fa-paper-plane mr-2"></i>Submit Booking Request
+                    <button type="submit" class="btn-mantis w-full px-8 py-3 text-sm font-semibold sm:w-auto">
+                        <i class="fas fa-paper-plane mr-2"></i>Submit Service Request
                     </button>
                 </div>
             </form>
@@ -637,7 +783,7 @@
             </div>
             <div class="flex justify-end gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
                 <button id="booking-review-cancel" type="button" onclick="closeBookingReview()" class="rounded-lg border border-gray-200 bg-white px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-                <button type="button" onclick="confirmBookingSubmission()" class="btn-mantis px-4 py-2 text-xs font-semibold">Submit Booking Request</button>
+                <button type="button" onclick="confirmBookingSubmission()" class="btn-mantis px-4 py-2 text-xs font-semibold">Submit Service Request</button>
             </div>
         </div>
     </div>
@@ -774,6 +920,7 @@
 
                     const url = new URL(window.location.href);
                     url.searchParams.set('reference', data.booking.reference_number);
+                    url.hash = 'booking-details-view';
                     window.history.pushState({ reference: data.booking.reference_number }, '', url.toString());
                 } else {
                     const message = data.message || `No booking found with reference number "${ref}". Please check your reference number and try again.`;
@@ -829,6 +976,14 @@
 
             document.getElementById('booking-form-view').classList.add('hidden');
             document.getElementById('booking-details-view').classList.remove('hidden');
+            scrollToBookingSection('booking-details-view');
+        }
+
+        function scrollToBookingSection(elementId) {
+            const section = document.getElementById(elementId);
+            if (section) {
+                section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         }
 
         function toggleTimelineItem(containerId, textId, timestamp) {
@@ -856,7 +1011,8 @@
 
                 const url = new URL(window.location.href);
                 url.searchParams.delete('reference');
-                window.history.pushState({}, '', url.pathname);
+                window.history.pushState({}, '', url.pathname + '#booking-form-view');
+                scrollToBookingSection('booking-form-view');
             }
         }
 
@@ -913,6 +1069,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             @if(!empty($trackedBooking))
                 updateStatusUI("{{ $trackedBooking->status }}");
+                scrollToBookingSection('booking-details-view');
             @endif
         });
 
@@ -998,12 +1155,31 @@
                 return false;
             }
 
+            const requiredLocations = [
+                ['region_code', 'region', 'Please select a region from the suggestions.'],
+                ['city_municipality_code', 'city', 'Please select a city or municipality from the suggestions.'],
+                ['barangay_code', 'barangay', 'Please select a barangay from the suggestions.'],
+            ];
+
+            for (const [codeId, pickerName, message] of requiredLocations) {
+                if (!document.getElementById(codeId)?.value) {
+                    const picker = document.querySelector(`[data-location-picker="${pickerName}"] [data-location-input]`);
+                    if (picker) {
+                        picker.classList.add('border-red-500', 'ring-2', 'ring-red-200');
+                        picker.setCustomValidity(message);
+                        picker.reportValidity();
+                        picker.focus();
+                    }
+                    return false;
+                }
+            }
+
             const values = {
-                'review-full-name': form.elements.full_name.value,
+                'review-full-name': composeBookingName(form),
                 'review-email': form.elements.email.value,
                 'review-contact-number': form.elements.contact_number.value,
                 'review-purpose-category': form.elements.purpose_category.selectedOptions[0]?.textContent || '—',
-                'review-address': form.elements.address.value,
+                'review-address': composeBookingAddress(form),
                 'review-preferred-date': form.elements.preferred_date.value,
                 'review-preferred-time': document.getElementById('time-picker-label')?.textContent?.trim() || formatPreferredTime(timeVal),
                 'review-reason': form.elements.reason.value,
@@ -1032,6 +1208,301 @@
             bookingReviewConfirmed = true;
             document.getElementById('booking-form').requestSubmit();
         }
+
+        function composeBookingName(form) {
+            const first = (form.elements.first_name?.value || '').trim();
+            const middle = (form.elements.middle_initial?.value || '').trim().replace(/\.+$/, '');
+            const last = (form.elements.surname?.value || '').trim();
+            const parts = [first, middle ? middle + '.' : '', last].filter(part => part !== '');
+
+            return parts.length ? parts.join(' ') : '—';
+        }
+
+        function composeBookingAddress(form) {
+            const parts = [
+                form.elements.street_address?.value,
+                form.elements.street_address_line2?.value,
+                document.getElementById('barangay_name')?.value,
+                document.getElementById('city_municipality_name')?.value,
+                document.getElementById('province_name')?.value,
+                document.getElementById('region_name')?.value,
+            ].map(value => (value || '').trim()).filter(value => value !== '');
+
+            let address = parts.join(', ');
+            const postal = (form.elements.postal_code?.value || '').trim();
+
+            if (postal !== '') {
+                address += (address !== '' ? ' ' : '') + postal;
+            }
+
+            return address || '—';
+        }
+
+        class LocationPicker {
+            constructor(root, options = {}) {
+                this.root = root;
+                this.options = options;
+                this.input = root ? root.querySelector('[data-location-input]') : null;
+                this.menu = root ? root.querySelector('[data-location-menu]') : null;
+                this.hidden = root ? root.querySelector('input[type="hidden"][name$="_code"]') : null;
+                this.nameHidden = root ? root.querySelector('input[type="hidden"]:not([name$="_code"])') : null;
+                this.endpoint = root?.dataset.endpoint || '';
+                this.items = [];
+                this.activeIndex = -1;
+                this.selectedName = this.input ? this.input.value.trim() : '';
+                this.timer = null;
+                this.controller = null;
+
+                if (this.input && this.menu) {
+                    this.bind();
+                }
+            }
+
+            bind() {
+                this.input.addEventListener('input', () => {
+                    clearTimeout(this.timer);
+                    this.handleTyping();
+                    this.timer = setTimeout(() => this.search(), 180);
+                });
+
+                this.input.addEventListener('focus', () => this.search());
+                this.input.addEventListener('keydown', event => this.onKeyDown(event));
+
+                document.addEventListener('click', event => {
+                    if (this.root && !this.root.contains(event.target)) {
+                        this.close();
+                    }
+                });
+            }
+
+            handleTyping() {
+                if (this.hidden.value && this.input.value.trim() !== this.selectedName) {
+                    this.selectedName = '';
+                    this.hidden.value = '';
+                    if (this.nameHidden) this.nameHidden.value = '';
+                    this.input.classList.remove('border-red-500', 'ring-2', 'ring-red-200');
+                    this.options.onClear?.();
+                }
+            }
+
+            buildParams() {
+                const params = new URLSearchParams();
+                params.set('search', this.input.value.trim());
+
+                const parents = [
+                    ['parentRegion', 'region_code'],
+                    ['parentProvince', 'province_code'],
+                    ['parentCity', 'city_code'],
+                ];
+
+                for (const [dataKey, param] of parents) {
+                    const elementId = this.root.dataset[dataKey];
+                    if (!elementId) continue;
+                    const value = document.getElementById(elementId)?.value;
+                    if (value) params.set(param, value);
+                }
+
+                return params;
+            }
+
+            async search() {
+                if (!this.endpoint) return;
+
+                if (this.hidden.value && this.input.value.trim() === this.selectedName) {
+                    this.close();
+                    return;
+                }
+
+                const params = this.buildParams();
+
+                if (this.root.dataset.parentRegion && !params.get('region_code')) {
+                    this.showMessage('Select a region first.');
+                    return;
+                }
+
+                if (this.root.dataset.parentCity && !params.get('city_code')) {
+                    this.showMessage('Select a city or municipality first.');
+                    return;
+                }
+
+                this.controller?.abort();
+                this.controller = new AbortController();
+
+                try {
+                    const response = await fetch(`${this.endpoint}?${params.toString()}`, {
+                        headers: { 'Accept': 'application/json' },
+                        signal: this.controller.signal,
+                    });
+
+                    const data = await response.json().catch(() => ({ data: [] }));
+                    this.render(Array.isArray(data.data) ? data.data : []);
+                } catch (error) {
+                    if (error.name !== 'AbortError') {
+                        this.showMessage('Unable to load locations right now.');
+                    }
+                }
+            }
+
+            open() {
+                this.menu.classList.remove('hidden');
+            }
+
+            close() {
+                if (this.menu) this.menu.classList.add('hidden');
+            }
+
+            showMessage(message) {
+                if (!this.menu) return;
+                this.items = [];
+                this.activeIndex = -1;
+                this.menu.textContent = '';
+
+                const empty = document.createElement('div');
+                empty.className = 'location-empty';
+                empty.textContent = message;
+                this.menu.appendChild(empty);
+                this.open();
+            }
+
+            render(items) {
+                if (!this.menu) return;
+                this.items = items;
+                this.activeIndex = -1;
+                this.menu.textContent = '';
+
+                if (items.length === 0) {
+                    this.showMessage('No matching locations found.');
+                    return;
+                }
+
+                items.forEach((item, index) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'location-option';
+                    option.dataset.index = String(index);
+                    option.textContent = item.name;
+                    option.addEventListener('mousedown', event => {
+                        event.preventDefault();
+                        this.select(item);
+                    });
+                    this.menu.appendChild(option);
+                });
+
+                this.open();
+            }
+
+            select(item) {
+                this.selectedName = item.name;
+                this.input.value = item.name;
+                this.hidden.value = item.code;
+                if (this.nameHidden) this.nameHidden.value = item.name;
+                this.input.classList.remove('border-red-500', 'ring-2', 'ring-red-200');
+                this.input.setCustomValidity('');
+                this.close();
+                this.options.onSelect?.(item);
+            }
+
+            setValue(code, name) {
+                this.selectedName = name;
+                this.input.value = name;
+                this.hidden.value = code;
+                if (this.nameHidden) this.nameHidden.value = name;
+                this.input.classList.remove('border-red-500', 'ring-2', 'ring-red-200');
+                this.input.setCustomValidity('');
+                this.close();
+            }
+
+            clearValue() {
+                this.selectedName = '';
+                this.input.value = '';
+                this.hidden.value = '';
+                if (this.nameHidden) this.nameHidden.value = '';
+                this.input.setCustomValidity('');
+                this.close();
+            }
+
+            onKeyDown(event) {
+                if (event.key === 'Escape') {
+                    this.close();
+                    return;
+                }
+
+                if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
+                    return;
+                }
+
+                if (this.menu.classList.contains('hidden')) {
+                    this.search();
+                    return;
+                }
+
+                if (event.key === 'Enter') {
+                    const item = this.items[this.activeIndex] || this.items[0];
+                    if (item) {
+                        event.preventDefault();
+                        this.select(item);
+                    }
+                    return;
+                }
+
+                event.preventDefault();
+                this.activeIndex = event.key === 'ArrowDown'
+                    ? Math.min(this.activeIndex + 1, this.items.length - 1)
+                    : Math.max(this.activeIndex - 1, 0);
+
+                this.menu.querySelectorAll('.location-option').forEach((option, index) => {
+                    option.classList.toggle('is-active', index === this.activeIndex);
+                });
+
+                this.menu.querySelector('.location-option.is-active')?.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        (function initLocationPickers() {
+            const regionRoot = document.querySelector('[data-location-picker="region"]');
+            if (!regionRoot) return;
+
+            const regionPicker = new LocationPicker(regionRoot);
+            const provincePicker = new LocationPicker(document.querySelector('[data-location-picker="province"]'));
+            const cityPicker = new LocationPicker(document.querySelector('[data-location-picker="city"]'));
+            const barangayPicker = new LocationPicker(document.querySelector('[data-location-picker="barangay"]'));
+
+            const resetBelowRegion = () => {
+                provincePicker.clearValue();
+                cityPicker.clearValue();
+                barangayPicker.clearValue();
+            };
+
+            const resetBelowProvince = () => {
+                cityPicker.clearValue();
+                barangayPicker.clearValue();
+            };
+
+            regionPicker.options.onSelect = resetBelowRegion;
+            regionPicker.options.onClear = resetBelowRegion;
+
+            provincePicker.options.onSelect = resetBelowProvince;
+            provincePicker.options.onClear = resetBelowProvince;
+
+            cityPicker.options.onSelect = item => {
+                barangayPicker.clearValue();
+
+                if (item.province_code && provincePicker.hidden && !provincePicker.hidden.value) {
+                    provincePicker.setValue(item.province_code, item.province_name || '');
+                }
+
+                if (item.region_code && regionPicker.hidden && !regionPicker.hidden.value) {
+                    regionPicker.setValue(item.region_code, item.region_name || '');
+                }
+
+                const postal = document.getElementById('postal_code');
+                if (postal && postal.value.trim() === '' && item.postal_code) {
+                    postal.value = item.postal_code;
+                }
+            };
+
+            cityPicker.options.onClear = () => barangayPicker.clearValue();
+        })();
 
         document.addEventListener('keydown', event => {
             if (event.key === 'Escape' && !document.getElementById('booking-review-modal').classList.contains('hidden')) {

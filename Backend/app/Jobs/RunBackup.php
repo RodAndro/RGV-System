@@ -57,9 +57,7 @@ class RunBackup implements ShouldQueue
                 'completed_at' => now(),
             ]);
 
-            if ($email = env('BACKUP_NOTIFICATION_EMAIL')) {
-                Mail::to($email)->send(new BackupCompleted($monitor->fresh()));
-            }
+            $this->notify(new BackupCompleted($monitor->fresh()));
         } catch (\Throwable $e) {
             report($e);
             $message = $e->getMessage();
@@ -75,9 +73,26 @@ class RunBackup implements ShouldQueue
                 'completed_at' => now(),
             ]);
 
-            if ($email = env('BACKUP_NOTIFICATION_EMAIL')) {
-                Mail::to($email)->send(new BackupFailed($monitor->fresh()));
-            }
+            $this->notify(new BackupFailed($monitor->fresh()));
+        }
+    }
+
+    /**
+     * A mail outage must never change the outcome of a backup that already
+     * finished (or replace its failure message).
+     */
+    private function notify(\Illuminate\Mail\Mailable $mail): void
+    {
+        $email = env('BACKUP_NOTIFICATION_EMAIL');
+
+        if (! $email) {
+            return;
+        }
+
+        try {
+            Mail::to($email)->send($mail);
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

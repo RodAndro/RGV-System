@@ -31,7 +31,7 @@ class BackupCompleted extends Mailable
             with: [
                 'disk' => $this->monitor->disk,
                 'size' => $this->monitor->size_bytes
-                    ? round($this->monitor->size_bytes / 1024 / 1024, 1) . ' MB'
+                    ? $this->monitor->size_formatted
                     : 'unknown',
                 'completedAt' => $this->monitor->completed_at?->format('M d, Y - g:i A'),
                 'checksum' => $this->monitor->checksum,

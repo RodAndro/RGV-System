@@ -101,6 +101,124 @@ paths:
                 type: string
         404:
           description: 'Specification file is missing'
+  /locations/regions:
+    get:
+      tags:
+        - Locations
+      summary: 'List Philippine regions (PSGC)'
+      description: 'Public data used by the booking address picker. Search is case-insensitive and prefix matches are ranked first.'
+      security: {  }
+      parameters:
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: 'Matching regions'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LocationOption'
+  /locations/provinces:
+    get:
+      tags:
+        - Locations
+      summary: 'List provinces in a region'
+      security: {  }
+      parameters:
+        - name: region_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: 'Matching provinces, or an empty list when no region is supplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LocationOption'
+  /locations/cities:
+    get:
+      tags:
+        - Locations
+      summary: 'List cities and municipalities in a region'
+      description: 'Pass province_code to narrow the result. Independent and highly urbanized cities are included.'
+      security: {  }
+      parameters:
+        - name: region_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: province_code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: 'Matching cities and municipalities'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LocationOption'
+  /locations/barangays:
+    get:
+      tags:
+        - Locations
+      summary: 'List barangays in a city or municipality'
+      security: {  }
+      parameters:
+        - name: city_code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        200:
+          description: 'Matching barangays, or an empty list when no city is supplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LocationOption'
   /v1/auth/login:
     post:
       tags:
@@ -2056,6 +2174,39 @@ components:
               message: 'Too many requests. Please try again later.'
               details: {  }
   schemas:
+    LocationOption:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 'Philippine Standard Geographic Code (PSGC).'
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - region
+            - province
+            - municipality
+            - component_city
+            - highly_urbanized_city
+            - independent_component_city
+            - barangay
+        postal_code:
+          type: string
+          nullable: true
+        province_code:
+          type: string
+          nullable: true
+        province_name:
+          type: string
+          nullable: true
+        region_code:
+          type: string
+          nullable: true
+        region_name:
+          type: string
+          nullable: true
     AiReport:
       type: object
       properties:

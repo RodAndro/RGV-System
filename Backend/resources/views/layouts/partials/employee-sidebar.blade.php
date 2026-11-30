@@ -1,8 +1,11 @@
 <aside class="w-72 bg-[#0f6f9d] border-r border-[#0a5c83] h-full shadow-xl flex flex-col transition-colors duration-300">
     <div class="px-4 pt-4 pb-2 flex-1 overflow-y-auto">
-        <div class="flex items-center mb-4">
-            <img src="{{ asset('images/RGV-Logo.png') }}" alt="RGV Multi-Tech Services logo" class="w-10 h-10 rounded-lg object-cover shadow-lg shadow-blue-500/20 flex-shrink-0">
-            <span class="font-bold text-base text-white ml-2 transition-colors">RGV Employee</span>
+        <div class="flex items-center justify-between gap-2 mb-4">
+            <div class="flex items-center min-w-0">
+                <img src="{{ asset('images/RGV-Logo.png') }}" alt="RGV Multi-Tech Services logo" class="w-10 h-10 rounded-lg object-cover shadow-lg shadow-blue-500/20 flex-shrink-0">
+                <span class="font-bold text-base text-white ml-2 truncate transition-colors">RGV Employee</span>
+            </div>
+            @include('layouts.partials.sidebar-hide-button')
         </div>
         <nav class="space-y-0.5">
             <a href="{{ route('employee.dashboard') }}" class="sidebar-link-mantis {{ request()->routeIs('employee.dashboard') ? 'sidebar-link-active-mantis' : '' }}">

@@ -14,15 +14,28 @@
         :root { --rgv-blue: #0f6f9d; --rgv-blue-dark: #0a5c83; --rgv-sky: #eaf5fb; }
         html { scroll-behavior: smooth; }
         body { font-family: Figtree, ui-sans-serif, system-ui, sans-serif; }
-        .project-slide-forward { animation: project-slide-forward 350ms ease-out; }
-        .project-slide-backward { animation: project-slide-backward 350ms ease-out; }
-        @keyframes project-slide-forward { from { opacity: .6; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
-        @keyframes project-slide-backward { from { opacity: .6; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+        .project-marquee {
+            overflow: hidden;
+            -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+            mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+        }
+        .project-track {
+            display: flex;
+            width: max-content;
+            animation: project-marquee 120s linear infinite;
+            will-change: transform;
+        }
+        @keyframes project-marquee {
+            from { transform: translateX(0); }
+            to { transform: translateX(-50%); }
+        }
         .service-card { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
         .service-card:hover { transform: translateY(-4px); box-shadow: 0 18px 35px rgba(20, 54, 77, .1); border-color: #b8ddec; }
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto; }
             *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+            .project-track { animation: none !important; transform: none; }
+            .project-marquee { overflow-x: auto; }
         }
     </style>
 </head>
@@ -45,7 +58,7 @@
                     <a href="{{ route('dashboard') }}" aria-label="Dashboard" class="inline-flex items-center text-sm font-semibold text-slate-600 transition hover:text-[#0f6f9d]"><i class="fa-solid fa-gauge-high sm:hidden" aria-hidden="true"></i><span class="hidden sm:inline">Dashboard</span></a>
                 @endguest
                 <a href="{{ route('booking.form') }}" class="inline-flex items-center gap-2 rounded-lg bg-[#0f6f9d] px-3.5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0a5c83] sm:px-5">
-                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i><span>Book a service</span>
+                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i><span>Avail a service</span>
                 </a>
             </div>
         </div>
@@ -66,7 +79,7 @@
                     </p>
                     <div class="mt-8 flex flex-col gap-3 sm:flex-row">
                         <a href="{{ route('booking.form') }}" class="inline-flex items-center justify-center gap-2.5 rounded-lg bg-[#0f6f9d] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#0f6f9d]/20 transition hover:-translate-y-0.5 hover:bg-[#0a5c83]">
-                            Request an appointment <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
+                            Avail a service <i class="fa-solid fa-arrow-right text-xs" aria-hidden="true"></i>
                         </a>
                         <a href="#services" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 transition hover:border-[#0f6f9d] hover:text-[#0f6f9d]">
                             Explore our services
@@ -163,29 +176,19 @@
                 @php
                     $projectImages = ['11', '111', '1', '2', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28'];
                 @endphp
-                <div class="relative mx-auto max-w-6xl px-7 sm:px-10">
-                    <button type="button" onclick="moveProject(-1)" aria-label="Previous project" class="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:border-[#0f6f9d] hover:text-[#0f6f9d] sm:-left-1">
-                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" onclick="moveProject(1)" aria-label="Next project" class="absolute right-0 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-md transition hover:border-[#0f6f9d] hover:text-[#0f6f9d] sm:-right-1">
-                        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                    </button>
-                    <div id="project-stage" class="grid grid-cols-1 items-center gap-4 md:grid-cols-[.8fr_1.25fr_.8fr]">
-                        <figure id="project-previous" onclick="moveProject(-1)" onkeydown="if (event.key === 'Enter' || event.key === ' ') moveProject(-1)" role="button" tabindex="0" class="hidden cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white opacity-60 transition-all duration-500 hover:opacity-90 md:block">
-                            <div class="aspect-[4/3] overflow-hidden bg-slate-200"><img class="h-full w-full object-cover" alt="Previous project highlight"></div>
-                            <figcaption class="px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-500">Previous project</figcaption>
-                        </figure>
-                        <figure id="project-current" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10 transition-all duration-500">
-                            <div class="aspect-[4/3] overflow-hidden bg-slate-200"><img class="h-full w-full object-cover" alt="Current project highlight"></div>
-                            <figcaption class="flex items-center justify-end px-4 py-3.5"><span class="text-xs font-semibold text-[#0f6f9d]">RGV Multi-Tech</span></figcaption>
-                        </figure>
-                        <figure id="project-next" onclick="moveProject(1)" onkeydown="if (event.key === 'Enter' || event.key === ' ') moveProject(1)" role="button" tabindex="0" class="hidden cursor-pointer overflow-hidden rounded-2xl border border-slate-200 bg-white opacity-60 transition-all duration-500 hover:opacity-90 md:block">
-                            <div class="aspect-[4/3] overflow-hidden bg-slate-200"><img class="h-full w-full object-cover" alt="Next project highlight"></div>
-                            <figcaption class="px-4 py-3 text-xs font-bold uppercase tracking-wider text-slate-500">Next project</figcaption>
-                        </figure>
+                <div class="project-marquee" aria-label="RGV project highlights">
+                    <div class="project-track">
+                        @foreach(array_merge($projectImages, $projectImages) as $image)
+                            <figure class="mr-4 w-[260px] shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:w-[340px] lg:w-[380px]">
+                                <img src="{{ asset('project-highlights/'.$image.'.jpg') }}"
+                                    alt="RGV Multi-Tech project highlight"
+                                    loading="lazy"
+                                    decoding="async"
+                                    class="h-48 w-full object-cover sm:h-60 lg:h-64">
+                            </figure>
+                        @endforeach
                     </div>
                 </div>
-                <p id="project-position" class="mt-4 text-center text-xs font-semibold text-slate-500" aria-live="polite"></p>
             </div>
         </section>
 
@@ -309,44 +312,6 @@
         <div class="border-t border-white/15 px-4 py-4 text-center text-xs text-sky-100/70">&copy; 2026 RGV Multi-Tech Services. All rights reserved.</div>
     </footer>
 
-    <script>
-        const projectImages = @json($projectImages);
-        const projectAssetBase = @json(asset('project-highlights'));
-        let projectIndex = 0;
-
-        function updateProjectCard(id, imageName, label) {
-            const card = document.getElementById(id);
-            const image = card.querySelector('img');
-            image.src = `${projectAssetBase}/${imageName}.jpg`;
-            image.alt = `${label} project highlight`;
-        }
-
-        function renderProjects(direction = 0) {
-            const total = projectImages.length;
-            const previous = projectImages[(projectIndex - 1 + total) % total];
-            const current = projectImages[projectIndex];
-            const next = projectImages[(projectIndex + 1) % total];
-
-            updateProjectCard('project-previous', previous, 'Previous');
-            updateProjectCard('project-current', current, 'Current');
-            updateProjectCard('project-next', next, 'Next');
-            document.getElementById('project-position').textContent = `${projectIndex + 1} of ${total}`;
-
-            const stage = document.getElementById('project-stage');
-            stage.classList.remove('project-slide-forward', 'project-slide-backward');
-            if (direction !== 0) {
-                void stage.offsetWidth;
-                stage.classList.add(direction > 0 ? 'project-slide-forward' : 'project-slide-backward');
-            }
-        }
-
-        function moveProject(direction) {
-            projectIndex = (projectIndex + direction + projectImages.length) % projectImages.length;
-            renderProjects(direction);
-        }
-
-        renderProjects();
-    </script>
     <x-toast-container />
 </body>
 </html>

@@ -24,6 +24,8 @@ class NotificationController extends Controller
             'request_updates' => [
                 'work_request' => $user->isAdmin() && (int) $summary->booking_count > 0,
                 'borrow_request' => $user->isAdmin() && (int) $summary->borrow_request_count > 0,
+                'work_request_count' => $user->isAdmin() ? (int) $summary->booking_count : 0,
+                'borrow_request_count' => $user->isAdmin() ? (int) $summary->borrow_request_count : 0,
             ],
             'notifications' => $user->unreadNotifications()->latest()->take(5)->get()->map(fn ($n) => [
                 'id' => $n->id,

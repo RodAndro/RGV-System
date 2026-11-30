@@ -2,10 +2,13 @@
 
 namespace App\Services\Chatbot;
 
+use App\Models\AuditLog;
+use App\Models\BackupMonitoring;
 use App\Models\Booking;
 use App\Models\BorrowItem;
 use App\Models\BorrowRequest;
 use App\Models\Inventory;
+use App\Models\InventoryCategory;
 use App\Models\ScheduledTask;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -659,6 +662,12 @@ class DatabaseAssistant
         $lines[] = '- Returned line items: '.BorrowItem::query()->where('is_returned', true)->count();
         $lines[] = '- Inventory items: '.Inventory::query()->count()
             .' (low stock '.Inventory::query()->whereColumn('quantity', '<=', 'low_stock_threshold')->count().')';
+        $lines[] = '- Trash records: '.Booking::onlyTrashed()->count()
+            + BorrowRequest::onlyTrashed()->count()
+            + Inventory::onlyTrashed()->count()
+            + InventoryCategory::onlyTrashed()->count();
+        $lines[] = '- Audit events today: '.AuditLog::query()->whereDate('created_at', today())->count();
+        $lines[] = '- Latest backup status: '.(BackupMonitoring::query()->latest()->value('status') ?? 'no records');
 
         $lines[] = '';
         $lines[] = 'Latest bookings:';
@@ -708,6 +717,468 @@ class DatabaseAssistant
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Search the records that back every admin module for the same terms.
+     * Soft-deleted rows are included when requested and are labelled with
+     * their trash/archive state.
+     *
+     * @param  array<int, string>  $phrases
+     * @return array<string, mixed>
+     */
+    public function searchRecords(array $phrases, string $message, bool $includeTrash = true): array
+    {
+        $terms = $this->searchTerms($phrases, $message);
+
+        if ($terms === []) {
+            return ['terms' => [], 'display_terms' => [], 'total' => 0, 'matches' => [], 'by_module' => []];
+        }
+
+        $displayTerms = array_values(array_filter(array_map(fn (string $phrase) => trim($phrase), $phrases)));
+        if ($displayTerms === []) {
+            $displayTerms = $terms;
+        }
+
+        $matches = [];
+
+        $userQuery = User::query()->with('roles')->where(function (Builder $query) use ($terms) {
+            foreach ($terms as $term) {
+                $query->orWhereRaw('LOWER(name) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereRaw('LOWER(email) LIKE ?', ['%'.$term.'%']);
+            }
+        });
+
+        foreach ($userQuery->orderBy('name')->limit(10)->get() as $user) {
+            $matches[] = [
+                'module' => 'users',
+                'id' => $user->id,
+                'title' => $user->name,
+                'subtitle' => trim(($user->email ?: 'no email').' · '.($user->getRoleNames()->implode(', ') ?: 'no role')
+                    .($user->last_login_at ? ' · last login '.$user->last_login_at->format('M j, Y g:i A') : ' · never logged in')),
+                'status' => $user->is_active ? 'Active' : 'Deactivated',
+                'trashed' => false,
+            ];
+        }
+
+        $bookingQuery = $includeTrash ? Booking::withTrashed() : Booking::query();
+        $bookingQuery->where(function (Builder $query) use ($terms) {
+            foreach ($terms as $term) {
+                $query->orWhereRaw('LOWER(reference_number) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereRaw('LOWER(full_name) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereRaw('LOWER(email) LIKE ?', ['%'.$term.'%']);
+            }
+        });
+
+        foreach ($bookingQuery->orderByDesc('created_at')->limit(10)->get() as $booking) {
+            $matches[] = [
+                'module' => 'bookings',
+                'id' => $booking->id,
+                'title' => $booking->reference_number.' — '.$booking->full_name,
+                'subtitle' => ($booking->preferred_date?->format('M j, Y') ?? 'date not recorded').' · '.$booking->status,
+                'status' => $this->recordStatus($booking, $booking->status),
+                'trashed' => $booking->trashed(),
+            ];
+        }
+
+        $borrowQuery = $includeTrash ? BorrowRequest::withTrashed() : BorrowRequest::query();
+        $borrowQuery->with('employee')->where(function (Builder $query) use ($terms) {
+            foreach ($terms as $term) {
+                $query->orWhereRaw('LOWER(request_number) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereHas('employee', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', ['%'.$term.'%']));
+            }
+        });
+
+        foreach ($borrowQuery->orderByDesc('created_at')->limit(10)->get() as $request) {
+            $matches[] = [
+                'module' => 'borrow_requests',
+                'id' => $request->id,
+                'title' => $request->request_number.' — '.($request->employee?->name ?? 'unknown employee'),
+                'subtitle' => 'borrowed '.($request->borrow_date?->format('M j, Y') ?? 'n/a').' · due '.($request->due_date?->format('M j, Y') ?? 'n/a'),
+                'status' => $this->recordStatus($request, $request->status),
+                'trashed' => $request->trashed(),
+            ];
+        }
+
+        $inventoryQuery = $includeTrash ? Inventory::withTrashed() : Inventory::query();
+        $inventoryQuery->where(function (Builder $query) use ($terms) {
+            foreach ($terms as $term) {
+                $query->orWhereRaw('LOWER(item_code) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereRaw('LOWER(name) LIKE ?', ['%'.$term.'%'])
+                    ->orWhereRaw('LOWER(brand) LIKE ?', ['%'.$term.'%']);
+            }
+        });
+
+        foreach ($inventoryQuery->orderBy('name')->limit(10)->get() as $item) {
+            $matches[] = [
+                'module' => 'inventory',
+                'id' => $item->id,
+                'title' => $item->item_code.' — '.$item->name,
+                'subtitle' => 'qty '.$item->quantity.' · '.$item->status.($item->brand ? ' · '.$item->brand : ''),
+                'status' => $this->recordStatus($item, $item->status),
+                'trashed' => $item->trashed(),
+            ];
+        }
+
+        $categoryQuery = $includeTrash ? InventoryCategory::withTrashed() : InventoryCategory::query();
+        $categoryQuery->where(function (Builder $query) use ($terms) {
+            foreach ($terms as $term) {
+                $query->orWhereRaw('LOWER(name) LIKE ?', ['%'.$term.'%']);
+            }
+        });
+
+        foreach ($categoryQuery->orderBy('name')->limit(10)->get() as $category) {
+            $matches[] = [
+                'module' => 'inventory_categories',
+                'id' => $category->id,
+                'title' => $category->name,
+                'subtitle' => 'inventory category',
+                'status' => $this->recordStatus($category, null),
+                'trashed' => $category->trashed(),
+            ];
+        }
+
+        return [
+            'terms' => $terms,
+            'display_terms' => $displayTerms,
+            'total' => count($matches),
+            'matches' => $matches,
+            'by_module' => collect($matches)->countBy('module')->all(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function inventoryCategoriesList(bool $includeTrash = false, int $limit = 50): array
+    {
+        $query = $includeTrash ? InventoryCategory::withTrashed() : InventoryCategory::query();
+        $query->withCount('inventories');
+
+        return [
+            'total' => (clone $query)->count(),
+            'rows' => (clone $query)->orderBy('name')->limit($limit)->get(),
+        ];
+    }
+
+    /**
+     * @param  array<int, int>  $ids
+     * @return array<string, mixed>
+     */
+    public function usersByIds(array $ids, ?bool $active = null): array
+    {
+        $query = User::query()->with('roles')->whereIn('id', $ids);
+
+        if ($active !== null) {
+            $query->where('is_active', $active);
+        }
+
+        return [
+            'total' => (clone $query)->count(),
+            'rows' => (clone $query)->orderBy('name')->get(),
+            'active' => $active,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function trashRecords(): array
+    {
+        $definitions = [
+            'Booking' => [Booking::class, 'reference_number'],
+            'Borrow Request' => [BorrowRequest::class, 'request_number'],
+            'Inventory' => [Inventory::class, 'item_code'],
+            'Inventory Category' => [InventoryCategory::class, 'name'],
+        ];
+
+        $counts = [];
+        $archivedCounts = [];
+        $rows = [];
+
+        foreach ($definitions as $label => [$class, $titleColumn]) {
+            $base = $class::onlyTrashed();
+            $counts[$label] = (clone $base)->count();
+            $archivedCounts[$label] = (clone $base)->whereNotNull('archived_at')->count();
+
+            foreach ((clone $base)->latest('deleted_at')->limit(8)->get() as $record) {
+                $title = match ($class) {
+                    Booking::class => trim($record->reference_number.($record->full_name ? ' — '.$record->full_name : '')),
+                    Inventory::class => trim($record->item_code.($record->name ? ' — '.$record->name : '')),
+                    default => $record->{$titleColumn} ?: ('record #'.$record->id),
+                };
+
+                $rows[] = [
+                    'module' => $label,
+                    'title' => $title !== '' ? $title : ('record #'.$record->id),
+                    'status' => $record->archived_at !== null ? 'Archived' : 'In Trash',
+                    'deleted_at' => $record->deleted_at,
+                    'archived_at' => $record->archived_at,
+                ];
+            }
+        }
+
+        return [
+            'counts' => $counts,
+            'archived_counts' => $archivedCounts,
+            'total' => array_sum($counts),
+            'archived_total' => array_sum($archivedCounts),
+            'rows' => collect($rows)->sortByDesc(fn (array $row) => $row['deleted_at'])->take(20)->values(),
+        ];
+    }
+
+    /**
+     * General cross-module record counts for "show all records" questions.
+     *
+     * @return array<string, int>
+     */
+    public function recordsOverview(): array
+    {
+        return [
+            'users' => User::query()->count(),
+            'active_users' => User::query()->where('is_active', true)->count(),
+            'inactive_users' => User::query()->where('is_active', false)->count(),
+            'bookings' => Booking::query()->count(),
+            'pending_bookings' => Booking::query()->where('status', 'pending')->count(),
+            'borrow_requests' => BorrowRequest::query()->count(),
+            'pending_borrow_requests' => BorrowRequest::query()->where('status', 'pending')->count(),
+            'overdue_borrow_requests' => BorrowRequest::query()
+                ->whereIn('status', ['approved', 'borrowed'])
+                ->whereDate('due_date', '<', today())
+                ->count(),
+            'inventory' => Inventory::query()->count(),
+            'low_stock_items' => Inventory::query()->whereColumn('quantity', '<=', 'low_stock_threshold')->count(),
+            'inventory_categories' => InventoryCategory::query()->count(),
+            'trashed_records' => Booking::onlyTrashed()->count()
+                + BorrowRequest::onlyTrashed()->count()
+                + Inventory::onlyTrashed()->count()
+                + InventoryCategory::onlyTrashed()->count(),
+            'archived_records' => Booking::onlyTrashed()->whereNotNull('archived_at')->count()
+                + BorrowRequest::onlyTrashed()->whereNotNull('archived_at')->count()
+                + Inventory::onlyTrashed()->whereNotNull('archived_at')->count()
+                + InventoryCategory::onlyTrashed()->whereNotNull('archived_at')->count(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function dashboardSnapshot(): array
+    {
+        $overdueQuery = BorrowRequest::query()
+            ->whereIn('status', ['approved', 'borrowed'])
+            ->whereDate('due_date', '<', today());
+
+        return [
+            'pending_bookings' => Booking::query()->where('status', 'pending')->count(),
+            'approved_bookings' => Booking::query()->where('status', 'approved')->count(),
+            'completed_bookings' => Booking::query()->where('status', 'completed')->count(),
+            'pending_borrow_requests' => BorrowRequest::query()->where('status', 'pending')->count(),
+            'approved_borrow_requests' => BorrowRequest::query()->where('status', 'approved')->count(),
+            'active_borrow_requests' => BorrowRequest::query()->where('status', 'borrowed')->count(),
+            'overdue_borrow_requests' => (clone $overdueQuery)->count(),
+            'overdue_rows' => (clone $overdueQuery)->with('employee')->orderBy('due_date')->limit(10)->get(),
+            'low_stock_items' => Inventory::query()->whereColumn('quantity', '<=', 'low_stock_threshold')->count(),
+            'out_of_stock_items' => Inventory::query()->where('quantity', 0)->count(),
+            'active_users' => User::query()->where('is_active', true)->count(),
+            'inactive_users' => User::query()->where('is_active', false)->count(),
+            'trashed_records' => Booking::onlyTrashed()->count()
+                + BorrowRequest::onlyTrashed()->count()
+                + Inventory::onlyTrashed()->count()
+                + InventoryCategory::onlyTrashed()->count(),
+            'archived_records' => Booking::onlyTrashed()->whereNotNull('archived_at')->count()
+                + BorrowRequest::onlyTrashed()->whereNotNull('archived_at')->count()
+                + Inventory::onlyTrashed()->whereNotNull('archived_at')->count()
+                + InventoryCategory::onlyTrashed()->whereNotNull('archived_at')->count(),
+            'latest_backup' => BackupMonitoring::query()->latest()->first(),
+            'failed_backups_7d' => BackupMonitoring::query()
+                ->where('status', 'failed')
+                ->where('created_at', '>=', now()->subDays(7))
+                ->count(),
+            'audit_events_today' => AuditLog::query()->whereDate('created_at', today())->count(),
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $statuses
+     * @return array<string, mixed>
+     */
+    public function backupReport(?array $range = null, array $statuses = []): array
+    {
+        $statuses = array_values(array_intersect($statuses, ['failed', 'success', 'pending', 'running', 'queued']));
+
+        $filter = function (Builder $query) use ($range, $statuses): Builder {
+            return $query
+                ->when($range !== null, fn (Builder $inner) => $inner->whereBetween('created_at', [$range['start'], $range['end']]))
+                ->when(in_array('failed', $statuses, true), fn (Builder $inner) => $inner->where('status', 'failed'))
+                ->when(in_array('success', $statuses, true), fn (Builder $inner) => $inner->whereIn('status', ['completed', 'success', 'successful']))
+                ->when(in_array('pending', $statuses, true), fn (Builder $inner) => $inner->whereIn('status', ['pending', 'queued']))
+                ->when(in_array('running', $statuses, true), fn (Builder $inner) => $inner->where('status', 'running'))
+                ->when(in_array('queued', $statuses, true), fn (Builder $inner) => $inner->where('status', 'queued'));
+        };
+
+        $query = $filter(BackupMonitoring::query());
+
+        $failedQuery = BackupMonitoring::query()->where('status', 'failed');
+        if ($range !== null) {
+            $failedQuery->whereBetween('created_at', [$range['start'], $range['end']]);
+        }
+
+        return [
+            'total' => (clone $query)->count(),
+            'failed' => (clone $failedQuery)->count(),
+            'latest' => BackupMonitoring::query()->latest()->first(),
+            'rows' => (clone $query)->latest()->limit(20)->get(),
+            'range' => $range,
+            'statuses' => $statuses,
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $entities
+     * @return array<string, mixed>
+     */
+    public function auditForEntities(array $entities, ?array $range = null, ?string $event = null): array
+    {
+        $pairs = array_values(array_filter(
+            $entities,
+            fn (array $entity) => ! empty($entity['class']) && ! empty($entity['id'])
+        ));
+
+        if ($pairs === []) {
+            return ['total' => 0, 'rows' => collect(), 'entities' => $entities, 'event' => $event, 'range' => $range];
+        }
+
+        $query = AuditLog::query()->with('user')->where(function (Builder $inner) use ($pairs) {
+            foreach ($pairs as $entity) {
+                $inner->orWhere(fn (Builder $pair) => $pair->where('auditable_type', $entity['class'])->where('auditable_id', $entity['id']));
+            }
+        });
+
+        if ($range !== null) {
+            $query->whereBetween('created_at', [$range['start'], $range['end']]);
+        }
+
+        if ($event !== null) {
+            $query->where('event', 'like', '%'.$event.'%');
+        }
+
+        return [
+            'total' => (clone $query)->count(),
+            'rows' => (clone $query)->latest()->limit(25)->get(),
+            'entities' => $entities,
+            'event' => $event,
+            'range' => $range,
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $phrases
+     * @return array<string, mixed>
+     */
+    public function auditLogs(array $phrases, string $message, ?array $range = null, ?string $event = null, int $limit = 25): array
+    {
+        $entities = $phrases !== [] ? $this->resolveEntities($phrases, $message) : [];
+        $result = $this->auditForEntities($entities, $range, $event);
+
+        if ($entities !== []) {
+            return $result;
+        }
+
+        $query = AuditLog::query()->with('user');
+
+        if ($range !== null) {
+            $query->whereBetween('created_at', [$range['start'], $range['end']]);
+        }
+
+        if ($event !== null) {
+            $query->where('event', 'like', '%'.$event.'%');
+        }
+
+        $terms = $this->searchTerms($phrases, $message);
+
+        if ($terms !== []) {
+            $query->where(function (Builder $inner) use ($terms) {
+                foreach ($terms as $term) {
+                    $inner->orWhere('new_values', 'like', '%'.$term.'%')
+                        ->orWhere('old_values', 'like', '%'.$term.'%');
+                }
+            });
+        }
+
+        return [
+            'total' => (clone $query)->count(),
+            'rows' => (clone $query)->latest()->limit($limit)->get(),
+            'entities' => [],
+            'event' => $event,
+            'range' => $range,
+            'terms' => $terms,
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $phrases
+     * @return array<int, array<string, mixed>>
+     */
+    public function resolveEntities(array $phrases, string $message, bool $includeTrash = true): array
+    {
+        $classes = [
+            'users' => User::class,
+            'bookings' => Booking::class,
+            'borrow_requests' => BorrowRequest::class,
+            'inventory' => Inventory::class,
+            'inventory_categories' => InventoryCategory::class,
+        ];
+
+        $search = $this->searchRecords($phrases, $message, $includeTrash);
+        $entities = [];
+
+        foreach ($search['matches'] as $match) {
+            if (! isset($classes[$match['module']])) {
+                continue;
+            }
+
+            $entities[] = [
+                'module' => $match['module'],
+                'id' => $match['id'],
+                'title' => $match['title'],
+                'status' => $match['status'],
+                'class' => $classes[$match['module']],
+            ];
+        }
+
+        return $entities;
+    }
+
+    /**
+     * Remove credential and MFA fields before any audit value is shown.
+     *
+     * @param  array<string, mixed>|null  $values
+     * @return array<string, mixed>
+     */
+    public function safeChanges(?array $values): array
+    {
+        if ($values === null) {
+            return [];
+        }
+
+        $sensitive = [
+            'password', 'password_confirmation', 'remember_token', 'token', 'api_token',
+            'secret', 'mfa_secret', 'mfa_recovery_codes', 'mfa_verified_at', 'mfa_enabled',
+        ];
+
+        return collect($values)
+            ->reject(fn ($value, $key) => in_array(strtolower((string) $key), $sensitive, true))
+            ->all();
+    }
+
+    private function recordStatus($record, ?string $status): string
+    {
+        if (method_exists($record, 'trashed') && $record->trashed()) {
+            return $record->archived_at !== null ? 'Archived' : 'In Trash';
+        }
+
+        return $status !== null && $status !== '' ? ucfirst($status) : 'Active';
     }
 
     /**

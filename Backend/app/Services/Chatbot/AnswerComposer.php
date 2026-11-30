@@ -309,7 +309,7 @@ class AnswerComposer
         } elseif ($result['active'] === true) {
             $heading = 'Active users';
         } elseif ($result['active'] === false) {
-            $heading = 'Inactive users';
+            $heading = 'Deactivated users';
         }
 
         $lines = ['**'.$heading.' ('.(int) $result['total'].' found)**'];
@@ -330,7 +330,7 @@ class AnswerComposer
             $lines[] = '• #'.$user->id.' · '.$user->name
                 .' · '.($user->email ?: 'no email')
                 .' · '.($user->getRoleNames()->implode(', ') ?: 'no role')
-                .' · '.($user->is_active ? 'Active' : 'Inactive');
+                .' · '.($user->is_active ? 'Active' : 'Deactivated');
         }
 
         if ($result['total'] > $result['rows']->count()) {
@@ -401,6 +401,15 @@ class AnswerComposer
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $bookings
+     * @param  array<string, mixed>  $borrowings
+     */
+    public function requestsList(array $bookings, array $borrowings): string
+    {
+        return $this->bookingList($bookings)."\n\n".$this->borrowList($borrowings);
     }
 
     /**
@@ -637,6 +646,315 @@ class AnswerComposer
     }
 
     /**
+     * @param  array<string, mixed>  $result
+     */
+    public function searchResults(array $result): string
+    {
+        $terms = $result['display_terms'] ?? $result['terms'];
+        $labels = [
+            'users' => 'Users',
+            'bookings' => 'Bookings',
+            'borrow_requests' => 'Borrow requests',
+            'inventory' => 'Inventory',
+            'inventory_categories' => 'Inventory categories',
+        ];
+
+        $lines = ['**Search results for "'.implode('", "', $terms).'" ('.(int) $result['total'].' found)**'];
+
+        if ($result['matches'] === []) {
+            $lines[] = '';
+            $lines[] = '• No records were found in users, bookings, borrow requests, inventory, or inventory categories.';
+
+            return implode("\n", $lines);
+        }
+
+        $summary = [];
+
+        foreach ($labels as $key => $label) {
+            if (! empty($result['by_module'][$key])) {
+                $summary[] = $label.': '.(int) $result['by_module'][$key];
+            }
+        }
+
+        if ($summary !== []) {
+            $lines[] = '• '.implode(' · ', $summary);
+        }
+
+        foreach ($labels as $key => $label) {
+            $group = array_values(array_filter($result['matches'], fn (array $match) => $match['module'] === $key));
+
+            if ($group === []) {
+                continue;
+            }
+
+            $lines[] = '';
+            $lines[] = '**'.$label.'**';
+
+            foreach ($group as $match) {
+                $lines[] = '• '.$match['title'].' · '.$match['status'].($match['subtitle'] !== '' ? ' · '.$match['subtitle'] : '');
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Status labels: Active = current record, Deactivated = inactive user account, In Trash = soft-deleted, Archived = moved to archives.';
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function inventoryCategoryList(array $result): string
+    {
+        $lines = ['**Inventory categories ('.(int) $result['total'].' found)**'];
+
+        if ($result['total'] === 0) {
+            $lines[] = '• No inventory categories were found.';
+
+            return implode("\n", $lines);
+        }
+
+        $lines[] = '';
+
+        foreach ($result['rows'] as $category) {
+            $status = method_exists($category, 'trashed') && $category->trashed()
+                ? ($category->archived_at !== null ? 'Archived' : 'In Trash')
+                : 'Active';
+
+            $lines[] = '• '.$category->name
+                .' · slug: '.$category->slug
+                .' · items: '.(int) $category->inventories_count
+                .' · '.$status;
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function userStatusList(array $result): string
+    {
+        $heading = $result['active'] === false
+            ? 'Deactivated users'
+            : ($result['active'] === true ? 'Active users' : 'Users');
+
+        $lines = ['**'.$heading.' ('.(int) $result['total'].' found)**'];
+
+        if ($result['total'] === 0) {
+            $lines[] = '• No user accounts match that request.';
+
+            return implode("\n", $lines);
+        }
+
+        $lines[] = '';
+
+        foreach ($result['rows'] as $user) {
+            $lines[] = '• #'.$user->id.' · '.$user->name
+                .' · '.($user->email ?: 'no email')
+                .' · '.($user->getRoleNames()->implode(', ') ?: 'no role')
+                .' · '.($user->is_active ? 'Active' : 'Deactivated')
+                .' · '.($user->last_login_at ? 'last login '.$user->last_login_at->format('M j, Y g:i A') : 'never logged in');
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function trash(array $result): string
+    {
+        $lines = ['**Trash and archives ('.(int) $result['total'].' records)**'];
+
+        foreach ($result['counts'] as $label => $count) {
+            $lines[] = '• '.$label.': '.(int) $count.' (archived '.((int) ($result['archived_counts'][$label] ?? 0)).')';
+        }
+
+        if ($result['total'] === 0) {
+            $lines[] = '• The trash is empty.';
+
+            return implode("\n", $lines);
+        }
+
+        if ($result['rows']->isNotEmpty()) {
+            $lines[] = '';
+            $lines[] = '**Latest deleted records**';
+
+            foreach ($result['rows'] as $row) {
+                $lines[] = '• '.$row['title'].' · '.$row['module'].' · '.$row['status']
+                    .' · deleted '.$this->dateTime($row['deleted_at'])
+                    .($row['archived_at'] !== null ? ' · archived '.$this->dateTime($row['archived_at']) : '');
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, int>  $overview
+     */
+    public function recordsOverview(array $overview): string
+    {
+        return implode("\n", [
+            '**System records overview**',
+            '• Users: '.(int) $overview['users'].' (active '.(int) $overview['active_users'].' · deactivated '.(int) $overview['inactive_users'].')',
+            '• Work requests: '.(int) $overview['bookings'].' (pending '.(int) $overview['pending_bookings'].')',
+            '• Borrow requests: '.(int) $overview['borrow_requests'].' (pending '.(int) $overview['pending_borrow_requests'].' · overdue '.(int) $overview['overdue_borrow_requests'].')',
+            '• Inventory: '.(int) $overview['inventory'].' items (low stock '.(int) $overview['low_stock_items'].')',
+            '• Inventory categories: '.(int) $overview['inventory_categories'],
+            '• Trash: '.(int) $overview['trashed_records'].' records (archived '.(int) $overview['archived_records'].')',
+            '',
+            'Ask for a specific module, person, item, or reference number to see the actual records.',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $snapshot
+     */
+    public function dashboard(array $snapshot): string
+    {
+        $latest = $snapshot['latest_backup'];
+        $lines = [
+            '**Dashboard snapshot**',
+            '• Pending work requests: '.(int) $snapshot['pending_bookings'],
+            '• Approved work requests: '.(int) $snapshot['approved_bookings'],
+            '• Pending borrow requests: '.(int) $snapshot['pending_borrow_requests'],
+            '• Approved borrow requests: '.(int) $snapshot['approved_borrow_requests'],
+            '• Currently borrowed: '.(int) $snapshot['active_borrow_requests'],
+            '• Overdue borrow requests: '.(int) $snapshot['overdue_borrow_requests'],
+            '• Low-stock alerts: '.(int) $snapshot['low_stock_items'],
+            '• Out of stock: '.(int) $snapshot['out_of_stock_items'],
+            '• Deactivated users: '.(int) $snapshot['inactive_users'],
+            '• Trash records: '.(int) $snapshot['trashed_records'].' (archived '.(int) $snapshot['archived_records'].')',
+            '• Audit events today: '.(int) $snapshot['audit_events_today'],
+            '• Failed backups (last 7 days): '.(int) $snapshot['failed_backups_7d'],
+            '• Latest backup: '.($latest !== null
+                ? $latest->status.' · '.$this->dateTime($latest->completed_at ?? $latest->created_at).' · '.$latest->size_formatted
+                : 'no backup records'),
+        ];
+
+        if ($snapshot['overdue_rows']->isNotEmpty()) {
+            $lines[] = '';
+            $lines[] = '**Overdue borrow requests**';
+
+            foreach ($snapshot['overdue_rows'] as $request) {
+                $lines[] = $this->borrowLine($request, includeName: true);
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function backupReport(array $result): string
+    {
+        $rangeLabel = $result['range'] !== null ? ' from '.$result['range']['label'] : '';
+        $statusLabel = $result['statuses'] !== [] ? ' — status: '.implode(', ', $result['statuses']) : '';
+        $lines = ['**Backup activity'.$rangeLabel.$statusLabel.' ('.(int) $result['total'].' records)**'];
+        $lines[] = '• Failed backups: '.(int) $result['failed'];
+
+        $latest = $result['latest'];
+
+        if ($latest !== null) {
+            $lines[] = '• Latest backup: '.$latest->status
+                .' · '.$this->dateTime($latest->completed_at ?? $latest->started_at ?? $latest->created_at)
+                .' · '.$latest->size_formatted;
+        }
+
+        if ($result['rows']->isEmpty()) {
+            $lines[] = '• No backups match that request.';
+
+            return implode("\n", $lines);
+        }
+
+        $lines[] = '';
+
+        foreach ($result['rows'] as $backup) {
+            $lines[] = '• '.$this->dateTime($backup->completed_at ?? $backup->started_at ?? $backup->created_at)
+                .' · status: '.$backup->status
+                .' · size: '.$backup->size_formatted
+                .($backup->message ? ' · '.$backup->message : '');
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $result
+     */
+    public function auditReport(array $result, string $subject = 'audit logs'): string
+    {
+        $rangeLabel = $result['range'] !== null ? ' from '.$result['range']['label'] : '';
+        $lines = ['**Audit records for '.$subject.$rangeLabel.' ('.(int) $result['total'].' matching events)**'];
+
+        if ($result['rows']->isEmpty()) {
+            $lines[] = '• No audit log entries matched that request.';
+            $lines[] = '• No result was inferred; the audit table contains no matching event.';
+
+            return implode("\n", $lines);
+        }
+
+        foreach ($result['rows'] as $log) {
+            $actor = $log->user?->name ?? ($log->user?->email ?? 'System / unknown user');
+            $model = $log->auditable_type ? class_basename($log->auditable_type) : ($log->event === 'failed login' ? 'authentication' : 'system');
+
+            $lines[] = '• '.$this->dateTime($log->created_at).' · '.$log->event.' · '.$model
+                .($log->auditable_id ? ' #'.$log->auditable_id : '')
+                .' · actor: '.$actor;
+
+            $old = $this->safeValues($log->old_values);
+            $new = $this->safeValues($log->new_values);
+
+            if ($old !== [] || $new !== []) {
+                $lines[] = '   old: '.$this->summariseValues($old).' → new: '.$this->summariseValues($new);
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function safeValues(?array $values): array
+    {
+        if ($values === null) {
+            return [];
+        }
+
+        $sensitive = [
+            'password', 'password_confirmation', 'remember_token', 'token', 'api_token',
+            'secret', 'mfa_secret', 'mfa_recovery_codes', 'mfa_verified_at', 'mfa_enabled',
+        ];
+
+        return collect($values)
+            ->reject(fn ($value, $key) => in_array(strtolower((string) $key), $sensitive, true))
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function summariseValues(array $values): string
+    {
+        if ($values === []) {
+            return '—';
+        }
+
+        $parts = [];
+
+        foreach ($values as $key => $value) {
+            $parts[] = $key.'='.(is_scalar($value) || $value === null ? (string) $value : json_encode($value));
+        }
+
+        return Str::limit(implode(', ', $parts), 180);
+    }
+
+    /**
      * @param  array<string, mixed>  $person
      */
     private function personHeading(array $person): string
@@ -645,7 +963,7 @@ class AnswerComposer
             return '**User found: '.$person['name'].'** (#'.$person['id'].')'."\n"
                 .'• Email: '.($person['email'] ?: 'not recorded')."\n"
                 .'• Role: '.($person['role'] ?: 'no role assigned')."\n"
-                .'• Status: '.($person['is_active'] ? 'Active' : 'Inactive');
+                .'• Status: '.($person['is_active'] ? 'Active' : 'Deactivated');
         }
 
         return '**Booking contact found: '.$person['name'].'**'."\n"

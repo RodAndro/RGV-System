@@ -141,9 +141,5 @@
         @endif
     </div>
 </div>
+    <x-chatbot pageType="borrow_requests" />
 @endsection
-
-<x-chatbot pageType="borrow_requests" />
-
-@push('scripts')
-@endpush

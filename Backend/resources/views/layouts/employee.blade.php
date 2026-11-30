@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Employee Dashboard - RGV Multi-Tech Services')</title>
     <script>if (localStorage.getItem('dark') === 'true') document.documentElement.classList.add('dark');</script>
+    @include('layouts.partials.navbar-shell-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="/css/print.css" media="print">
     <style>
@@ -37,24 +38,22 @@
     </style>
 </head>
 <body class="dashboard-shell font-sans text-slate-900 bg-gray-50 dark:bg-gray-950 transition-colors duration-300">
-    <div class="flex h-screen overflow-hidden" x-data="{ sidebarOpen: false }">
+    <div class="flex h-screen overflow-hidden" x-data="rgvDashboardShell()">
         <div x-show="sidebarOpen" @click="sidebarOpen = false" class="lg:hidden fixed inset-0 bg-black/40 z-40" x-transition></div>
 
-        <div class="fixed top-0 left-0 h-full w-72 z-50 transform transition-transform duration-300 lg:translate-x-0"
-            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'">
+        <div class="app-sidebar fixed top-0 left-0 h-full w-72 z-50 transform transition-transform duration-300"
+            :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'">
             @include('layouts.partials.employee-sidebar')
         </div>
 
         <!-- Sidebar spacer -->
-        <div class="w-72 flex-shrink-0 hidden lg:block"></div>
+        <div class="app-sidebar-spacer w-72 flex-shrink-0 hidden lg:block"></div>
 
         <main class="flex-1 min-w-0 overflow-y-auto h-screen">
             <header class="bg-[#0f6f9d] border-b border-[#0a5c83] sticky top-0 z-40 transition-colors duration-300">
                 <div class="flex justify-between items-center px-4 md:px-8 py-4">
                     <div class="flex items-center min-w-0">
-                        <button class="lg:hidden text-white/90 mr-3 flex-shrink-0" @click="sidebarOpen = !sidebarOpen">
-                            <i class="fas fa-bars text-xl"></i>
-                        </button>
+                        @include('layouts.partials.navbar-toggle-button')
                         <h1 class="text-xl md:text-2xl font-bold text-white truncate transition-colors">@yield('header', 'Dashboard')</h1>
                     </div>
                     <div class="flex items-center space-x-2 md:space-x-4 flex-shrink-0">

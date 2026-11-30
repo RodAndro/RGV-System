@@ -9,23 +9,23 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Schedule automatic backups and maintenance tasks.
-Schedule::command('backup:run --disable-notifications')
+Schedule::command('backup:tracked')
     ->dailyAt('02:00')
     ->withoutOverlapping()
     ->onSuccess(fn () => \App\Models\ScheduledTask::create([
-        'command' => 'backup:run',
+        'command' => 'backup:tracked',
         'status' => 'success',
         'started_at' => now(),
         'finished_at' => now(),
     ]))
     ->onFailure(fn () => \App\Models\ScheduledTask::create([
-        'command' => 'backup:run',
+        'command' => 'backup:tracked',
         'status' => 'failed',
         'started_at' => now(),
         'finished_at' => now(),
     ]));
 
-Schedule::command('backup:run --only-db --disable-notifications')->weeklyOn(0, '03:00')->withoutOverlapping();
+Schedule::command('backup:tracked')->weeklyOn(0, '03:00')->withoutOverlapping();
 Schedule::command('backup:clean')->dailyAt('03:30')->withoutOverlapping();
 Schedule::command('order:cleanup-pending')->hourly()->withoutOverlapping();
 Schedule::command('session:cleanup')->daily()->withoutOverlapping();

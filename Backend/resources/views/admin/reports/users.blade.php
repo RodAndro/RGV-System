@@ -6,7 +6,6 @@
 
 @section('content')
 <div class="p-8">
-    <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
     <div class="flex justify-between items-center mb-6">
         <a href="{{ route('admin.reports.index') }}" class="text-gray-600 hover:text-[#2563eb] transition-colors flex items-center">
             <i class="fas fa-arrow-left mr-2"></i>Back to Reports
@@ -110,9 +109,5 @@
         @endif
     </div>
 </div>
+    <x-chatbot pageType="users" />
 @endsection
-
-<x-chatbot pageType="users" />
-
-@push('scripts')
-@endpush

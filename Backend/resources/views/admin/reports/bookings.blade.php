@@ -145,9 +145,5 @@
         @endif
     </div>
 </div>
+    <x-chatbot pageType="bookings" />
 @endsection
-
-<x-chatbot pageType="bookings" />
-
-@push('scripts')
-@endpush

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -12,14 +13,28 @@ use Spatie\Activitylog\LogOptions;
 
 class Booking extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use Archivable, HasFactory, SoftDeletes, LogsActivity;
 
     protected $fillable = [
         'reference_number',
+        'first_name',
+        'middle_initial',
+        'surname',
         'full_name',
         'email',
         'contact_number',
         'address',
+        'street_address',
+        'street_address_line2',
+        'barangay',
+        'city_municipality',
+        'province',
+        'region',
+        'postal_code',
+        'region_code',
+        'province_code',
+        'city_municipality_code',
+        'barangay_code',
         'preferred_date',
         'preferred_time',
         'purpose_category',
@@ -31,6 +46,7 @@ class Booking extends Model
         'rejected_at',
         'completed_at',
         'cancelled_at',
+        'archived_at',
     ];
 
     protected $casts = [
@@ -40,11 +56,87 @@ class Booking extends Model
         'rejected_at' => 'datetime',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
 
     public function employee()
     {
         return $this->belongsTo(User::class, 'employee_id');
+    }
+
+    /**
+     * The stored full_name column remains a searchable cache, but the split
+     * name fields are authoritative whenever they are present.
+     */
+    public function getFullNameAttribute(): string
+    {
+        $first = trim((string) ($this->attributes['first_name'] ?? ''));
+        $surname = trim((string) ($this->attributes['surname'] ?? ''));
+
+        if ($first === '' && $surname === '') {
+            return (string) ($this->attributes['full_name'] ?? '');
+        }
+
+        return self::composeFullName(
+            $first,
+            (string) ($this->attributes['middle_initial'] ?? ''),
+            $surname
+        );
+    }
+
+    /**
+     * Structured address fields are authoritative; the address column stays
+     * as a readable/searchable cache for legacy records and exports.
+     */
+    public function getAddressAttribute(): string
+    {
+        $parts = array_filter([
+            $this->attributes['street_address'] ?? null,
+            $this->attributes['street_address_line2'] ?? null,
+            $this->attributes['barangay'] ?? null,
+            $this->attributes['city_municipality'] ?? null,
+            $this->attributes['province'] ?? null,
+            $this->attributes['region'] ?? null,
+        ], fn ($value) => $value !== null && trim((string) $value) !== '');
+
+        if ($parts === []) {
+            return (string) ($this->attributes['address'] ?? '');
+        }
+
+        $address = implode(', ', $parts);
+        $postal = trim((string) ($this->attributes['postal_code'] ?? ''));
+
+        return $postal !== '' ? $address.' '.$postal : $address;
+    }
+
+    public static function composeFullName(?string $first, ?string $middleInitial, ?string $surname): string
+    {
+        $initial = trim((string) $middleInitial);
+
+        if ($initial !== '') {
+            $initial = rtrim($initial, '.').'.';
+        }
+
+        $parts = array_filter([
+            trim((string) $first),
+            $initial,
+            trim((string) $surname),
+        ], fn (string $part) => $part !== '');
+
+        return implode(' ', $parts);
+    }
+
+    /**
+     * @param  array<int, string|null>  $parts
+     */
+    public static function composeAddress(array $parts): string
+    {
+        $clean = array_values(array_filter(array_map(
+            fn ($part) => trim((string) $part),
+            $parts
+        ), fn (string $part) => $part !== ''));
+
+        return implode(', ', $clean);
     }
 
     public function scopePending(Builder $query)

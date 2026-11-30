@@ -63,6 +63,10 @@ class QuestionParser
         'hello', 'hi', 'hey', 'yes', 'no', 'ok', 'okay', 'sure', 'then', 'there',
         'audit', 'audits', 'import', 'imports', 'notification', 'notifications',
         'settings', 'backup', 'backups', 'trash', 'health', 'schedule', 'scheduled', 'login',
+        'deactivated', 'disabled', 'archived', 'archive', 'archives', 'trashed', 'deleted',
+        'deleting', 'removed', 'edited', 'changed', 'modified', 'updated', 'created',
+        'failed', 'failure', 'failures', 'successful', 'success', 'logs', 'log', 'kpi',
+        'kpis', 'restore', 'restored', 'size', 'sizes', 'duration', 'actor', 'actors',
     ];
 
     /**
@@ -75,7 +79,13 @@ class QuestionParser
      *     is_person_question: bool,
      *     asks_for_name: bool,
      *     report_meta: bool,
-     *     wants_activity: bool
+     *     wants_activity: bool,
+     *     module: string,
+     *     entity_phrases: array<int, string>,
+     *     wants_broad_search: bool,
+     *     follow_up: bool,
+     *     status_query: bool,
+     *     include_trash: bool
      * }
      */
     public function parse(string $message): array
@@ -85,8 +95,14 @@ class QuestionParser
         return [
             'topic' => $this->topic($text),
             'name_phrases' => $this->namePhrases($message),
+            'entity_phrases' => $this->entityPhrases($message),
             'date_range' => $this->dateRange($text),
             'statuses' => $this->statuses($text),
+            'module' => $this->module($text),
+            'wants_broad_search' => (bool) preg_match('/\b(in\s+(the\s+)?(records|system\s+records|database\s+records)|all\s+records|across\s+(all\s+)?(records|modules|the\s+system)|anywhere|everywhere|whole\s+system|entire\s+system)\b/', $text),
+            'follow_up' => (bool) preg_match('/\b(them|those|these|they|their|it|its|that\s+(person|item|record|booking|request)|same|previous|above|earlier|the\s+dates|these\s+dates|those\s+dates)\b/', $text),
+            'status_query' => (bool) preg_match('/\b(who\s+(is|are)|which|list|show)\b[^?]*\b(deactivated|inactive|disabled|active|overdue|pending|approved|rejected|cancelled|archived|trashed|failed|successful|success)\b/', $text),
+            'include_trash' => (bool) preg_match('/\b(trash|trashed|archives?|archived|soft[\s-]*deleted|deleted\s+records?)\b/', $text),
             'wants_count' => (bool) preg_match('/\b(how\s+many|count|number\s+of|total)\b/', $text),
             'is_person_question' => (bool) preg_match(
                 '/\b(named|called|who|whom|whose|person|people|profile|user|users|employee|employees|did|does|has|have|about|booked|borrowed|returned)\b/',
@@ -104,8 +120,124 @@ class QuestionParser
         ];
     }
 
+    private function module(string $text): string
+    {
+        if (preg_match('/\b(audit|audits|audit\s+logs?|activity\s+logs?)\b/', $text) === 1) {
+            return 'audit_logs';
+        }
+
+        if (preg_match('/\b(backup|backups|backed\s+up)\b/', $text) === 1) {
+            return 'backups';
+        }
+
+        if (preg_match('/\b(trash|trashed|archives?|archived)\b/', $text) === 1) {
+            return 'trash';
+        }
+
+        if (preg_match('/\b(dashboard|kpis?|overview\s+of\s+the\s+system|system\s+health|pending\s+counts?|overdue\s+counts?|low[\s-]*stock\s+alerts?)\b/', $text) === 1) {
+            return 'dashboard';
+        }
+
+        if (preg_match('/\b(booking|bookings|booked|reservation|reservations|reserve|reserved|work\s+requests?)\b/', $text) === 1) {
+            return 'work_requests';
+        }
+
+        if (preg_match('/\b(borrow|borrows|borrowed|borrowing|borrower|loan|loans)\b/', $text) === 1) {
+            return 'borrow_requests';
+        }
+
+        if (preg_match('/\brequests?\b/', $text) === 1) {
+            return 'requests';
+        }
+
+        if (preg_match('/\b(inventory|inventories|stock|stocks|item|items|equipment|tools?|categor(?:y|ies))\b/', $text) === 1) {
+            return 'inventory';
+        }
+
+        if (preg_match('/\b(user|users|employee|employees|admin|admins|person|people|profile|account|accounts|deactivated|inactive|disabled|active)\b/', $text) === 1) {
+            return 'users';
+        }
+
+        if (preg_match('/\b(report|reports|reporting|summary|summaries|statistic|statistics|stats)\b/', $text) === 1) {
+            return 'reports';
+        }
+
+        if (preg_match('/\b(in\s+(the\s+)?(records|system\s+records|database\s+records)|all\s+records|across\s+(all\s+)?(records|modules|the\s+system)|anywhere|everywhere)\b/', $text) === 1) {
+            return 'search';
+        }
+
+        return 'overview';
+    }
+
+    /**
+     * Phrases that name a concrete record such as an inventory item, booking
+     * reference or borrow request number.
+     *
+     * @return array<int, string>
+     */
+    private function entityPhrases(string $message): array
+    {
+        $phrases = [];
+
+        foreach ([
+            '/\b(?:inventory|item|equipment|tool|stock)\s+(?:named|called|code|no\.?|number|#)?\s*([\p{L}][\p{L}\p{N}.\'-]{1,40}(?:\s+[\p{L}\p{N}][\p{L}\p{N}.\'-]{0,30}){0,3})/iu',
+            '/\b(?:booking|reference|ref)\s+(?:number|no\.?|code|#)?\s*([A-Z0-9][A-Z0-9-]{2,40})/iu',
+            '/\b(?:borrow\s+request|request)\s+(?:number|no\.?|code|#)?\s*([A-Z0-9][A-Z0-9-]{2,40})/iu',
+        ] as $pattern) {
+            if (preg_match_all($pattern, $message, $matches) > 0) {
+                $phrases = array_merge($phrases, $matches[1]);
+            }
+        }
+
+        $phrases = array_map(fn ($phrase) => $this->trimEntityPhrase((string) $phrase), $phrases);
+        $phrases = array_filter($phrases, fn (string $phrase) => $this->isUsablePhrase($phrase));
+
+        return array_values(array_unique($phrases));
+    }
+
+    /**
+     * Entity captures often start with the placeholder word itself
+     * ("item Impact Drill") and end with conversational words
+     * ("in audit logs"). Drop the leading filler and stop at the first
+     * trailing stopword.
+     */
+    private function trimEntityPhrase(string $phrase): string
+    {
+        $kept = [];
+
+        foreach (preg_split('/\s+/', trim($phrase)) ?: [] as $word) {
+            if ($this->isStopword($word)) {
+                if ($kept === []) {
+                    continue;
+                }
+
+                break;
+            }
+
+            $kept[] = $word;
+        }
+
+        return trim(implode(' ', $kept));
+    }
+
     private function topic(string $text): string
     {
+        if (preg_match('/\b(audit|audits|activity\s+log|activity\s+logs|audit\s+logs?|who\s+(edited|changed|modified|deleted|created|updated))\b/', $text) === 1) {
+            return 'audit';
+        }
+
+        if (preg_match('/\b(backup|backups|backed\s+up)\b/', $text) === 1) {
+            return 'backups';
+        }
+
+        if (preg_match('/\b(trash|trashed|archived\s+records?|archives?)\b/', $text) === 1) {
+            return 'trash';
+        }
+
+        if (preg_match('/\b(deactivated|disabled|inactive\s+users?|active\s+users?|admins?)\b/', $text) === 1) {
+            return 'people';
+        }
+
         if (preg_match('/\b(tasks?|to-?do|pending\s+work|overdue)\b/', $text) === 1) {
             return 'tasks';
         }
@@ -114,12 +246,16 @@ class QuestionParser
             return 'returns';
         }
 
-        if (preg_match('/\b(borrow|borrows|borrowed|borrowing|borrower|loan|loans|request|requests)\b/', $text) === 1) {
+        if (preg_match('/\b(work\s+requests?|booking|bookings|booked|reservation|reservations|reserve|reserved)\b/', $text) === 1) {
+            return 'bookings';
+        }
+
+        if (preg_match('/\b(borrow|borrows|borrowed|borrowing|borrower|loan|loans)\b/', $text) === 1) {
             return 'borrowings';
         }
 
-        if (preg_match('/\b(booking|bookings|booked|reservation|reservations|reserve|reserved)\b/', $text) === 1) {
-            return 'bookings';
+        if (preg_match('/\brequests?\b/', $text) === 1) {
+            return 'requests';
         }
 
         if (preg_match('/\b(inventory|inventories|stock|stocks|item|items|equipment|tools?)\b/', $text) === 1) {
@@ -400,9 +536,20 @@ class QuestionParser
     {
         $statuses = [];
 
-        foreach (['pending', 'approved', 'completed', 'rejected', 'cancelled', 'canceled', 'borrowed', 'returned', 'overdue', 'active', 'inactive', 'available', 'maintenance', 'damaged'] as $status) {
+        $map = [
+            'canceled' => 'cancelled',
+            'deactivated' => 'inactive',
+            'disabled' => 'inactive',
+            'archived' => 'archived',
+            'trashed' => 'trashed',
+            'failed' => 'failed',
+            'successful' => 'success',
+            'success' => 'success',
+        ];
+
+        foreach (['pending', 'approved', 'completed', 'rejected', 'cancelled', 'canceled', 'borrowed', 'returned', 'overdue', 'active', 'inactive', 'deactivated', 'disabled', 'available', 'maintenance', 'damaged', 'archived', 'trashed', 'failed', 'success', 'successful'] as $status) {
             if (preg_match('/\b'.$status.'\b/', $text) === 1) {
-                $statuses[] = $status === 'canceled' ? 'cancelled' : $status;
+                $statuses[] = $map[$status] ?? $status;
             }
         }
 

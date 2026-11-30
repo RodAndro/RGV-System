@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -10,7 +11,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class BorrowRequest extends Model
 {
-    use HasFactory, LogsActivity, SoftDeletes;
+    use Archivable, HasFactory, LogsActivity, SoftDeletes;
 
     protected $fillable = [
         'request_number',
@@ -28,6 +29,7 @@ class BorrowRequest extends Model
         'cancelled_at',
         'borrowed_at',
         'returned_at',
+        'archived_at',
     ];
 
     protected $casts = [
@@ -39,6 +41,7 @@ class BorrowRequest extends Model
         'cancelled_at' => 'datetime',
         'borrowed_at' => 'datetime',
         'returned_at' => 'datetime',
+        'archived_at' => 'datetime',
     ];
 
     public function employee()

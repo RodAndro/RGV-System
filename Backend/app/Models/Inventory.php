@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -12,7 +13,7 @@ use Spatie\Activitylog\LogOptions;
 
 class Inventory extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use Archivable, HasFactory, SoftDeletes, LogsActivity;
 
     protected $fillable = [
         'item_code',
@@ -29,6 +30,7 @@ class Inventory extends Model
         'low_stock_threshold',
         'date_added',
         'is_active',
+        'archived_at',
     ];
 
     protected $casts = [
@@ -37,6 +39,7 @@ class Inventory extends Model
         'low_stock_threshold' => 'integer',
         'date_added' => 'date',
         'is_active' => 'boolean',
+        'archived_at' => 'datetime',
     ];
 
     protected static function boot(): void

@@ -2,6 +2,8 @@
 
 @section('title', 'Backup Settings')
 
+@section('header', 'Backup Settings')
+
 @section('content')
 <div class="p-6 space-y-6">
     <section class="bg-white rounded-lg shadow p-6">

@@ -43,9 +43,6 @@
                 </div>
             </div>
             <div class="flex items-center space-x-2">
-                <button @click="toggleMinimize()" class="text-white/80 hover:text-white transition-colors" :title="isMinimized ? 'Restore' : 'Minimize'">
-                    <i :class="isMinimized ? 'fas fa-chevron-up' : 'fas fa-chevron-down'"></i>
-                </button>
                 <button @click="clearChat()" class="text-white/80 hover:text-white transition-colors" title="Clear Chat">
                     <i class="fas fa-trash-alt"></i>
                 </button>
@@ -95,22 +92,15 @@
             </div>
         </div>
 
-        <!-- Quick Actions -->
-        <div x-show="!isMinimized && messages.length === 0" class="p-3 border-t border-gray-200 bg-white">
-            <p class="text-xs text-gray-500 mb-2">Quick Actions:</p>
+        <!-- Suggested questions -->
+        <div x-show="!isMinimized && !hasUserMessage()" class="p-3 border-t border-gray-200 bg-white">
+            <p class="text-xs text-gray-500 mb-2">Try asking:</p>
             <div class="flex flex-wrap gap-2">
-                <button @click="sendQuickMessage('What tasks are pending?')" class="px-3 py-1.5 bg-[#eff6ff] text-[#2563eb] rounded-full text-xs hover:bg-[#dbeafe] transition-colors">
-                    ✅ Pending Tasks
-                </button>
-                <button @click="sendQuickMessage('How many people booked from January to February?')" class="px-3 py-1.5 bg-[#eff6ff] text-[#2563eb] rounded-full text-xs hover:bg-[#dbeafe] transition-colors">
-                    📅 Bookings by Month
-                </button>
-                <button @click="sendQuickMessage('Show me all returned items')" class="px-3 py-1.5 bg-[#eff6ff] text-[#2563eb] rounded-full text-xs hover:bg-[#dbeafe] transition-colors">
-                    ↩️ Returned Items
-                </button>
-                <button @click="sendQuickMessage('Show me the latest system activity')" class="px-3 py-1.5 bg-[#eff6ff] text-[#2563eb] rounded-full text-xs hover:bg-[#dbeafe] transition-colors">
-                    🗂️ Recent Activity
-                </button>
+                <template x-for="suggestion in suggestions" :key="suggestion.query">
+                    <button type="button" @click="sendQuickMessage(suggestion.query)"
+                        class="px-3 py-1.5 bg-[#eff6ff] text-[#2563eb] rounded-full text-xs hover:bg-[#dbeafe] transition-colors"
+                        x-text="suggestion.label"></button>
+                </template>
             </div>
         </div>
 
@@ -122,7 +112,7 @@
                     x-model="inputMessage" 
                     @keydown.enter="sendMessage()"
                     maxlength="500"
-                    placeholder="Ask about users, bookings, borrowings, returns..."
+                    placeholder="Ask about users, requests, inventory, trash, logs, backups..."
                     class="flex-1 px-4 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2563eb]/50 focus:border-[#2563eb] text-sm"
                 >
                 <button 
@@ -147,6 +137,14 @@ function chatbot() {
         unreadCount: 0,
         messages: [],
         pageType: '{{ $pageType }}',
+        suggestions: [
+            { label: '🔎 Search records', query: 'Show all records' },
+            { label: '👤 Users', query: 'List all users' },
+            { label: '📅 Requests', query: 'List all requests' },
+            { label: '📦 Inventory', query: 'List all inventory items' },
+            { label: '🗑️ Trash', query: 'Show all trashed records' },
+            { label: '📊 Dashboard', query: 'Show dashboard overview' },
+        ],
 
         initChatbot() {
             try {
@@ -164,7 +162,11 @@ function chatbot() {
         },
 
         welcomeMessage() {
-            return "Hello! I'm the Reports Assistant. I answer from live database records, not assumptions:\n\n• 👤 Look up a person by name — their bookings, borrowing history, returns and pending tasks\n• 📅 Count bookings for a date range, such as \"January to February\"\n• 🔍 Show who booked under a specific name\n• ↩️ List returned items and borrowing records\n• ✅ Show pending tasks across bookings and borrow requests\n• 📊 Summarise inventory, user and report totals\n\nAsk, for example: \"Is there anyone named Rod in the users?\" or \"How many people booked from January to February?\"";
+            return "Hello! I'm the Reports Assistant. I answer from live database records across every admin module. Choose a topic below or ask your own question.";
+        },
+
+        hasUserMessage() {
+            return this.messages.some(message => message.type === 'user');
         },
 
         toggleChat() {
@@ -201,7 +203,11 @@ function chatbot() {
                     },
                     body: JSON.stringify({
                         message: userMessage,
-                        pageType: this.pageType
+                        pageType: this.pageType,
+                        history: this.messages.slice(-12).map(message => ({
+                            role: message.type === 'user' ? 'user' : 'assistant',
+                            content: message.content.slice(0, 500)
+                        }))
                     })
                 });
 

@@ -39,6 +39,15 @@ class AdminDatabaseBackupTest extends TestCase
         $this->assertStringContainsString('database.sql', $command);
     }
 
+    public function test_backup_size_is_formatted_in_readable_units(): void
+    {
+        $this->assertSame('512 B', (new BackupMonitoring(['size_bytes' => 512]))->size_formatted);
+        $this->assertSame('22.4 KB', (new BackupMonitoring(['size_bytes' => 22925]))->size_formatted);
+        $this->assertSame('2 MB', (new BackupMonitoring(['size_bytes' => 2097152]))->size_formatted);
+        $this->assertSame('1.5 GB', (new BackupMonitoring(['size_bytes' => 1610612736]))->size_formatted);
+        $this->assertSame('—', (new BackupMonitoring(['size_bytes' => 0]))->size_formatted);
+    }
+
     public function test_admin_can_open_backup_management_from_the_audit_logs_area(): void
     {
         $admin = $this->createAdmin();
@@ -196,12 +205,82 @@ class AdminDatabaseBackupTest extends TestCase
         Artisan::shouldReceive('output')->once()->andReturn('Backup completed.');
 
         $this->actingAs($admin)
-            ->post(route('admin.backups.export'))
+            ->post(route('admin.backups.export'), ['password' => 'password'])
             ->assertDownload();
 
         $this->assertDatabaseHas('backup_monitoring', [
             'status' => 'success',
             'file_path' => $backupPath,
+        ]);
+    }
+
+    public function test_backup_actions_require_the_current_password(): void
+    {
+        $admin = $this->createAdmin();
+        BackupMonitoring::create(['disk' => 'local', 'status' => 'success']);
+
+        foreach ([
+            route('admin.backups.run'),
+            route('admin.backups.export'),
+            route('admin.backups.clear-all'),
+        ] as $route) {
+            $this->actingAs($admin)
+                ->post($route)
+                ->assertRedirect()
+                ->assertSessionHasErrors('password');
+        }
+
+        $this->actingAs($admin)
+            ->post(route('admin.backups.clear-all'), ['password' => 'wrong-password'])
+            ->assertSessionHasErrors('password');
+
+        $this->assertSame(1, BackupMonitoring::query()->count());
+    }
+
+    public function test_backup_settings_requires_password_to_open(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)
+            ->get(route('admin.backups.settings'))
+            ->assertRedirect(route('admin.backups.index'))
+            ->assertSessionHas('error');
+
+        $this->actingAs($admin)
+            ->post(route('admin.backups.settings.verify'), ['password' => 'wrong-password'])
+            ->assertSessionHasErrors('password');
+
+        $this->actingAs($admin)
+            ->post(route('admin.backups.settings.verify'), ['password' => 'password'])
+            ->assertRedirect(route('admin.backups.settings'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.backups.settings'))
+            ->assertOk()
+            ->assertSee('Backup Settings');
+    }
+
+    public function test_backup_page_marks_missing_files_as_expired_instead_of_failed(): void
+    {
+        Storage::fake('local');
+        $monitor = BackupMonitoring::create([
+            'disk' => 'local',
+            'status' => 'success',
+            'file_path' => 'RGV-Multi-Tech-Services/removed.zip',
+            'checksum' => str_repeat('a', 64),
+            'size_bytes' => 2048,
+        ]);
+
+        $this->actingAs($this->createAdmin())
+            ->get(route('admin.backups.index'))
+            ->assertOk()
+            ->assertSee('Expired');
+
+        $this->assertDatabaseHas('backup_monitoring', [
+            'id' => $monitor->id,
+            'status' => 'expired',
+            'file_path' => null,
+            'checksum' => null,
         ]);
     }
 

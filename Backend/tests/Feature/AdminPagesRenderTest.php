@@ -44,16 +44,51 @@ class AdminPagesRenderTest extends TestCase
             'admin.notifications.index',
             'admin.audit.index',
             'admin.backups.index',
+            'admin.backups.settings',
             'admin.settings.index',
             'admin.trash.index',
+            'admin.archives.index',
             'admin.import-export.index',
             'admin.system-health',
         ];
 
         foreach ($pages as $route) {
+            if ($route === 'admin.backups.settings') {
+                $this->withSession(['backups.settings_authorized_until' => now()->addMinutes(5)->timestamp]);
+            }
+
             $this->actingAs($admin)
                 ->get(route($route))
                 ->assertSuccessful();
+        }
+    }
+
+    public function test_report_pages_do_not_emit_markup_before_the_doctype(): void
+    {
+        $admin = $this->createAdmin();
+
+        foreach ([
+            'admin.reports.index',
+            'admin.reports.bookings',
+            'admin.reports.inventory',
+            'admin.reports.borrow-requests',
+            'admin.reports.users',
+        ] as $route) {
+            $content = $this->actingAs($admin)->get(route($route))->getContent();
+
+            $this->assertStringStartsWith(
+                '<!DOCTYPE html>',
+                ltrim($content),
+                $route.' must start with the doctype; stray component output causes a visible reload/flash.'
+            );
+
+            $chatbotPosition = strpos($content, 'function chatbot()');
+            $bodyPosition = strpos($content, '<body');
+
+            $this->assertTrue(
+                $chatbotPosition === false || $chatbotPosition > $bodyPosition,
+                $route.' must render the chatbot inside the document body.'
+            );
         }
     }
 

@@ -9,6 +9,9 @@
 
     <div class="section-header">
         <h2 class="section-title"><i class="fas fa-trash-restore"></i>Deleted Records</h2>
+        <a href="{{ route('admin.archives.index') }}" class="btn-mantis-outline">
+            <i class="fas fa-box-archive mr-1.5"></i>View Archives
+        </a>
     </div>
 
     <div class="flex flex-wrap gap-2 mb-6">
@@ -35,17 +38,25 @@
                 @forelse($records as $record)
                     <tr class="hover:bg-gray-50 transition-colors">
                         <td class="px-4 py-3 border-b border-r border-gray-100 text-sm font-medium text-gray-800">
-                            {{ $record->name ?? $record->reference_number ?? $record->request_number ?? $record->item_code ?? 'N/A' }}
+                            {{ $record['title'] }}
                         </td>
-                        <td class="px-4 py-3 border-b border-r border-gray-100 text-sm text-gray-600">{{ ucfirst(str_replace('_', ' ', $type)) }}</td>
-                        <td class="px-4 py-3 border-b border-r border-gray-100 text-sm text-gray-500">{{ $record->deleted_at->format('M d, Y - g:i A') }}</td>
+                        <td class="px-4 py-3 border-b border-r border-gray-100 text-sm text-gray-600">{{ $record['type_label'] }}</td>
+                        <td class="px-4 py-3 border-b border-r border-gray-100 text-sm text-gray-500">{{ $record['deleted_at']?->format('M d, Y - g:i A') }}</td>
                         <td class="px-4 py-3 border-b border-gray-100 text-sm">
-                            <form action="{{ route('admin.trash.restore', ['type' => $type, 'id' => $record->id]) }}" method="POST" class="inline-flex">
-                                @csrf
-                                <button type="submit" class="inline-flex items-center px-3 py-1.5 border border-blue-200 bg-blue-50 text-[#2563eb] hover:bg-blue-100 hover:text-[#1d4ed8] rounded-lg font-medium transition-colors">
-                                    <i class="fas fa-trash-restore mr-1"></i>Restore
-                                </button>
-                            </form>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <form action="{{ route('admin.trash.restore', ['type' => $record['type_key'], 'id' => $record['id']]) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="inline-flex items-center px-3 py-1.5 border border-blue-200 bg-blue-50 text-[#2563eb] hover:bg-blue-100 hover:text-[#1d4ed8] rounded-lg font-medium transition-colors">
+                                        <i class="fas fa-trash-restore mr-1"></i>Restore
+                                    </button>
+                                </form>
+                                <form action="{{ route('admin.trash.archive', ['type' => $record['type_key'], 'id' => $record['id']]) }}" method="POST">
+                                    @csrf
+                                    <button type="submit" class="inline-flex items-center px-3 py-1.5 border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 hover:text-amber-800 rounded-lg font-medium transition-colors">
+                                        <i class="fas fa-box-archive mr-1"></i>Archive
+                                    </button>
+                                </form>
+                            </div>
                         </td>
                     </tr>
                 @empty

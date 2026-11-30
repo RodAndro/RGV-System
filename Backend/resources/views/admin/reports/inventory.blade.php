@@ -114,9 +114,5 @@
         @endif
     </div>
 </div>
+    <x-chatbot pageType="inventory" />
 @endsection
-
-<x-chatbot pageType="inventory" />
-
-@push('scripts')
-@endpush

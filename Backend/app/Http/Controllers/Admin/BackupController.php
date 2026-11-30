@@ -7,6 +7,7 @@ use App\Jobs\RunBackup;
 use App\Models\BackupMonitoring;
 use App\Services\DatabaseBackupRestoreService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Throwable;
@@ -25,10 +26,35 @@ class BackupController extends Controller
 
         foreach ($backups as $backup) {
             if (
-                $backup->status === 'success'
-                && (!$backup->file_path || !$backup->checksum || !Storage::disk('local')->exists($backup->file_path))
+                in_array($backup->status, ['queued', 'processing'], true)
+                && $backup->created_at?->lt(now()->subMinutes(30))
             ) {
-                $backup->update(['status' => 'failed']);
+                $backup->update([
+                    'status' => 'failed',
+                    'message' => $backup->message ?: 'Backup did not complete in time.',
+                    'completed_at' => now(),
+                ]);
+
+                continue;
+            }
+
+            if ($backup->status === 'success') {
+                $hasFileMetadata = $backup->file_path && $backup->checksum;
+
+                if (! $hasFileMetadata) {
+                    $backup->update([
+                        'status' => 'failed',
+                        'message' => 'Backup file is missing from storage.',
+                        'completed_at' => $backup->completed_at ?? now(),
+                    ]);
+                } elseif (! Storage::disk('local')->exists($backup->file_path)) {
+                    $backup->update([
+                        'status' => 'expired',
+                        'file_path' => null,
+                        'checksum' => null,
+                        'message' => 'Backup file was removed from storage (retention cleanup or manual deletion).',
+                    ]);
+                }
             }
         }
 
@@ -38,8 +64,9 @@ class BackupController extends Controller
         ]);
     }
 
-    public function run()
+    public function run(Request $request)
     {
+        $this->validatePassword($request);
         $monitor = $this->createBackup();
 
         if ($monitor->status !== 'success') {
@@ -49,8 +76,9 @@ class BackupController extends Controller
         return back()->with('success', 'Database backup created successfully.');
     }
 
-    public function export()
+    public function export(Request $request)
     {
+        $this->validatePassword($request);
         $backup = $this->createBackup();
 
         if ($backup->status !== 'success') {
@@ -73,7 +101,7 @@ class BackupController extends Controller
         } catch (Throwable $exception) {
             report($exception);
 
-            return back()->with('error', 'Backup restore failed. The database transaction was rolled back.');
+            return back()->with('error', 'Backup restore failed. The database may not have been fully restored.');
         }
 
         return back()->with('success', 'Database backup restored successfully.');
@@ -128,15 +156,30 @@ class BackupController extends Controller
             : $fallback;
     }
 
-    public function clearAll()
+    public function clearAll(Request $request)
     {
+        $this->validatePassword($request);
         BackupMonitoring::truncate();
 
         return back()->with('success', 'All backup records have been cleared.');
     }
 
+    public function verifySettings(Request $request)
+    {
+        $this->validatePassword($request);
+
+        session(['backups.settings_authorized_until' => now()->addMinutes(15)->timestamp]);
+
+        return redirect()->route('admin.backups.settings')->with('success', 'Backup settings unlocked.');
+    }
+
     public function settings()
     {
+        if (! $this->settingsAuthorized()) {
+            return redirect()->route('admin.backups.index')
+                ->with('error', 'Enter your password to open backup settings.');
+        }
+
         $schedule = $this->scheduleInfo();
         $notificationEmail = env('BACKUP_NOTIFICATION_EMAIL', '');
         $adminNotificationEmail = env('ADMIN_NOTIFICATION_EMAIL', '');
@@ -147,6 +190,11 @@ class BackupController extends Controller
 
     public function updateSettings(Request $request)
     {
+        if (! $this->settingsAuthorized()) {
+            return redirect()->route('admin.backups.index')
+                ->with('error', 'Enter your password to open backup settings.');
+        }
+
         $request->validate([
             'notification_email' => ['nullable', 'email'],
             'admin_notification_email' => ['nullable', 'email'],
@@ -157,7 +205,23 @@ class BackupController extends Controller
         $this->updateEnv('ADMIN_NOTIFICATION_EMAIL', $request->admin_notification_email ?: '');
         $this->updateEnv('BACKUP_TO_S3', $request->boolean('backup_to_s3') ? 'true' : 'false');
 
+        if (app()->configurationIsCached()) {
+            Artisan::call('config:clear');
+        }
+
         return back()->with('success', 'Backup settings updated successfully.');
+    }
+
+    private function validatePassword(Request $request): void
+    {
+        $request->validate([
+            'password' => ['required', 'string', 'current_password'],
+        ]);
+    }
+
+    private function settingsAuthorized(): bool
+    {
+        return (int) session('backups.settings_authorized_until', 0) >= now()->timestamp;
     }
 
     private function retentionInfo(): array
@@ -176,8 +240,8 @@ class BackupController extends Controller
     private function scheduleInfo(): array
     {
         return [
-            ['task' => 'Full backup (files + database)', 'schedule' => 'Daily at 2:00 AM'],
-            ['task' => 'Database-only backup', 'schedule' => 'Weekly on Sundays at 3:00 AM'],
+            ['task' => 'Automatic database backup', 'schedule' => 'Daily at 2:00 AM'],
+            ['task' => 'Scheduled database backup', 'schedule' => 'Weekly on Sundays at 3:00 AM'],
             ['task' => 'Cleanup old backups', 'schedule' => 'Daily at 3:30 AM'],
         ];
     }

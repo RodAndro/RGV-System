@@ -42,14 +42,24 @@ class BackupMonitoring extends Model
 
     public function getSizeFormattedAttribute(): string
     {
-        if (!$this->size_bytes) {
+        $bytes = (int) $this->size_bytes;
+
+        if ($bytes <= 0) {
             return '—';
         }
 
-        $mb = $this->size_bytes / 1024 / 1024;
+        if ($bytes >= 1024 * 1024 * 1024) {
+            return round($bytes / (1024 * 1024 * 1024), 1) . ' GB';
+        }
 
-        return $mb >= 1000
-            ? round($mb / 1024, 1) . ' GB'
-            : round($mb, 1) . ' MB';
+        if ($bytes >= 1024 * 1024) {
+            return round($bytes / (1024 * 1024), 1) . ' MB';
+        }
+
+        if ($bytes >= 1024) {
+            return round($bytes / 1024, 1) . ' KB';
+        }
+
+        return $bytes . ' B';
     }
 }

@@ -25,11 +25,30 @@
                 <div class="grid md:grid-cols-2 gap-6">
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Full Name</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->full_name }}</p></div>
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Email</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->email }}</p></div>
+                    @if($booking->first_name || $booking->surname)
+                        <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-xl border border-sky-100 bg-sky-50/50 p-4 dark:border-sky-900 dark:bg-sky-900/10">
+                            <div><p class="text-xs text-gray-500 dark:text-gray-400 mb-1">First Name</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->first_name ?: '—' }}</p></div>
+                            <div><p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Middle Initial</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->middle_initial ?: '—' }}</p></div>
+                            <div><p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Surname</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->surname ?: '—' }}</p></div>
+                        </div>
+                    @endif
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Contact Number</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->contact_number }}</p></div>
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Purpose Category</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ ucfirst(str_replace('-', ' ', $booking->purpose_category)) }}</p></div>
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Preferred Date</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->preferred_date->format('F d, Y') }}</p></div>
                     <div><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Preferred Time</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->preferred_time_formatted }}</p></div>
-                    <div class="md:col-span-2"><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Address</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->address }}</p></div>
+                    <div class="md:col-span-2">
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Address</p>
+                        <p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->address }}</p>
+                        @if($booking->barangay || $booking->city_municipality)
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                                Barangay: {{ $booking->barangay ?: '—' }}
+                                · City/Municipality: {{ $booking->city_municipality ?: '—' }}
+                                · Province: {{ $booking->province ?: '—' }}
+                                · Region: {{ $booking->region ?: '—' }}
+                                · ZIP: {{ $booking->postal_code ?: '—' }}
+                            </p>
+                        @endif
+                    </div>
                     <div class="md:col-span-2"><p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Reason</p><p class="font-semibold text-gray-800 dark:text-gray-100">{{ $booking->reason }}</p></div>
                 </div>
                 @if($booking->remarks)

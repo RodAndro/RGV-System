@@ -21,6 +21,7 @@ use App\Http\Controllers\Employee\DashboardController as EmployeeDashboard;
 use App\Http\Controllers\Employee\InventoryController as EmployeeInventoryController;
 use App\Http\Controllers\Employee\NotificationController as EmployeeNotificationController;
 use App\Http\Controllers\PdfExportController;
+use App\Http\Controllers\LocationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicController;
 use App\Models\User;
@@ -33,6 +34,14 @@ Route::get('/booking', [PublicController::class, 'bookingForm'])->name('booking.
 Route::post('/booking', [PublicController::class, 'storeBooking'])->name('booking.store');
 Route::get('/booking/track/{reference}', [PublicController::class, 'trackBooking'])->name('booking.track');
 Route::match(['get', 'post'], '/booking/search', [PublicController::class, 'searchBooking'])->name('booking.search');
+
+// Public Philippine address picker data (PSGC).
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('/api/locations/regions', [LocationController::class, 'regions'])->name('locations.regions');
+    Route::get('/api/locations/provinces', [LocationController::class, 'provinces'])->name('locations.provinces');
+    Route::get('/api/locations/cities', [LocationController::class, 'cities'])->name('locations.cities');
+    Route::get('/api/locations/barangays', [LocationController::class, 'barangays'])->name('locations.barangays');
+});
 
 // Inventory QR lookup — resolves the item from its immutable QR token only.
 Route::get('/inventory/qr/{token}', [PublicController::class, 'qrLookup'])
@@ -179,9 +188,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/backups/run', [BackupController::class, 'run'])->name('backups.run');
     Route::post('/backups/export', [BackupController::class, 'export'])->name('backups.export');
     Route::post('/backups/import', [BackupController::class, 'import'])->name('backups.import');
+    Route::post('/backups/settings/verify', [BackupController::class, 'verifySettings'])->name('backups.settings.verify');
+    Route::post('/backups/clear-all', [BackupController::class, 'clearAll'])->name('backups.clear-all');
     Route::post('/backups/{backup}/verify', [BackupController::class, 'verify'])->name('backups.verify');
     Route::get('/backups/{backup}/download', [BackupController::class, 'download'])->name('backups.download');
-    Route::post('/backups/clear-all', [BackupController::class, 'clearAll'])->name('backups.clear-all');
     Route::get('/backups/settings', [BackupController::class, 'settings'])->name('backups.settings');
     Route::put('/backups/settings', [BackupController::class, 'updateSettings'])->name('backups.settings.update');
 
@@ -191,8 +201,14 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
     Route::post('/trash/{type}/{id}/restore', [TrashController::class, 'restore'])->name('trash.restore');
+    Route::post('/trash/{type}/{id}/archive', [TrashController::class, 'archive'])->name('trash.archive');
     Route::delete('/trash/{type}/force-delete', [TrashController::class, 'forceDeleteSelected'])->name('trash.force-delete-selected');
     Route::delete('/trash/{type}/{id}/force-delete', [TrashController::class, 'forceDelete'])->name('trash.force-delete');
+
+    // Archives
+    Route::get('/archives', [TrashController::class, 'archives'])->name('archives.index');
+    Route::post('/archives/{type}/{id}/restore', [TrashController::class, 'restore'])->name('archives.restore');
+    Route::post('/archives/{type}/{id}/unarchive', [TrashController::class, 'unarchive'])->name('archives.unarchive');
 
     // AI Reports
     Route::get('/ai/insights', [AiReportController::class, 'generateInsights'])->name('ai.insights');
