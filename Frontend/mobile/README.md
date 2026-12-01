@@ -1,98 +1,74 @@
 # RGV Employee App
 
-Flutter client for the RGV Multi-Tech Services employee workflows: sign in, view
-the dashboard, browse and scan inventory, request equipment, and return it.
+The Flutter app connects directly to the same Supabase project as Laravel. It
+does not call Laravel or the standalone `mobile-service` at runtime. Supabase
+Auth handles employee sign-in; restricted PostgreSQL RPCs handle employee
+profiles, inventory, borrow requests, and returns.
 
-The app talks **only** to the team's Laravel REST API. There is no Supabase
-dependency, no database driver, and no service key in the client.
+## Supabase setup
 
-## Requirements
+1. Configure Laravel's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and
+   server-only `SUPABASE_SECRET_KEY`. Older projects can use the legacy
+   `SUPABASE_SERVICE_ROLE_KEY` JWT instead. Never put either server key in
+   Flutter or source control.
+2. Set the Supabase PostgreSQL connection variables in `Backend/.env` and run
+   the Laravel migrations from `Backend`.
+3. Apply [`mobile_backend.sql`](../../Backend/database/supabase/mobile_backend.sql)
+   as the Supabase database owner. It links Auth identities to active employee
+   rows and installs the RPCs and grants used by this app. The script asks
+   Supabase to reload its API schema so the new RPCs are available to Flutter.
+4. Create or update employee accounts through Laravel's admin UI. When linking
+   an existing employee who has no Supabase Auth identity, set a password in
+   the admin edit form so Laravel can create and link the Auth account. Existing
+   matching Auth users are linked by email.
 
-- Flutter 3.24+ (Dart 3.12+)
-- A running Laravel backend (see the repository `README.md`)
+## Build and run
 
-## Configuration
+The Flutter client receives only the public Supabase URL and publishable key at
+build time:
 
-Debug builds discover the Laravel API address automatically from the current
-local network. The phone and computer must share a Wi-Fi/LAN that permits
-device-to-device traffic. On Windows, run
-`scripts/allow-mobile-api-local-subnet.ps1` once from the repository root in an
-Administrator PowerShell session. The firewall rules use `LocalSubnet`, not a
-fixed Wi-Fi address.
-
-```bash
-# Android emulator (10.0.2.2 is the host machine)
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
-
-# Physical device on the same Wi-Fi/LAN (automatic discovery)
-flutter run
-
-# Release build (HTTPS is required)
-flutter build apk --dart-define=API_BASE_URL=https://your-domain.example
+```powershell
+flutter pub get
+flutter run `
+  --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 
-Android emulators can use `http://10.0.2.2:8000` as a build-time override.
-Release builds require a stable HTTPS URL in `API_BASE_URL`; local discovery is
-for development on the same network as Laravel.
+Build a debug APK with the same defines:
 
-The native app sends login and data requests directly to Laravel at
-`/api/v1/mobile/*`. The `Frontend/app` Vite server on port 5174 serves the
-browser SPA; it does not serve or start the Flutter app and is not needed for
-native login. Keep the Laravel API from `composer run dev` running on port 8000,
-then run `flutter run` from `Frontend/mobile` or install a newly built APK. The
-discovery responder starts with the Laravel dev command, so changing Wi-Fi
-does not require changing the APK's URL.
+```powershell
+flutter build apk --debug `
+  --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+```
 
-## Account provisioning
+Laravel may be shut down while the native app is in use. Both applications
+read and write the shared Supabase database, so changes become visible to the
+other application through that database. Supabase must remain reachable for
+authentication and server-side transactions.
 
-An administrator creates the employee in the staff portal at
-`/admin/users/create` and assigns the `employee` role. That employee then signs
-in here with the same email and password. Laravel is the single source of
-identity - no external auth provider is involved.
+## App behavior
 
-## How it talks to the backend
+- Supabase Auth sessions and MFA are managed by `supabase_flutter`.
+- The app checks employee status and role through restricted database RPCs.
+- Dashboard, inventory, borrowing, cancellation, returns, profile updates,
+  and password changes always read from or write to Supabase directly.
+- Account Settings stores first name, optional middle initial, surname, and an
+  optional phone number through an access-checked Supabase RPC. Phone numbers
+  are limited to 11 digits, matching the Laravel user form.
+- The app does not cache business data or queue transactions. If Supabase is
+  unreachable, the operation fails visibly and is not reported as saved.
+- Laravel and Flutter read and write the same Supabase database, so Laravel
+  sees completed mobile transactions when its pages or reports refresh.
+- The client contains no PostgreSQL connection string or privileged Supabase
+  key.
 
-All requests go through `lib/core/network/mobile_api_client.dart`:
+## Verify
 
-| App action | Endpoint |
-|---|---|
-| Sign in | `POST /api/v1/mobile/auth/login` |
-| Verify MFA | `POST /api/v1/mobile/auth/mfa/verify` |
-| Sign out | `POST /api/v1/mobile/auth/logout` |
-| Profile | `GET /api/v1/mobile/me`, `PATCH .../profile` |
-| Change password | `PUT .../password` |
-| Dashboard | `GET .../dashboard`, `POST .../dashboard/recent-requests/{id}/dismiss` |
-| Inventory | `GET .../inventory/search`, `GET .../inventory/lookup` |
-| Borrowing | `GET/POST .../borrow-requests`, `POST .../{id}/cancel` |
-| Returns | `GET .../borrow-requests/returnable`, `POST .../{id}/return` |
-
-The bearer token is stored with `shared_preferences`. A `401` clears it and
-returns the user to the sign-in screen.
-
-## Live updates
-
-Laravel has no websocket transport, so the borrow history and return screens
-refresh on a 20-second poll (plus pull-to-refresh) instead of a realtime
-subscription.
-
-## MFA
-
-The app **verifies** MFA codes. Enrolment happens in the staff portal
-(Profile -> manage MFA) because that is where Laravel generates the TOTP secret.
-
-## Development
-
-```bash
-flutter pub get
+```powershell
 flutter analyze
 flutter test
-dart format --set-exit-if-changed lib test
+flutter build apk --debug `
+  --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
-
-## Building a release APK
-
-```bash
-flutter build apk --release --dart-define=API_BASE_URL=https://your-domain.example
-```
-
-The artifact is written to `build/app/outputs/flutter-apk/app-release.apk`.

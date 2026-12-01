@@ -40,8 +40,9 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Phone Number</label>
-                    <input type="tel" name="phone" value="{{ old('phone', $user->phone) }}"
+                    <input type="tel" name="phone" value="{{ old('phone', $user->phone) }}" inputmode="numeric" maxlength="11" pattern="[0-9]{1,11}" title="Enter up to 11 digits. Example: 0912 345 6789."
                         class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100">
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Enter up to 11 digits without spaces (example: 0912 345 6789).</p>
                     @error('phone')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>

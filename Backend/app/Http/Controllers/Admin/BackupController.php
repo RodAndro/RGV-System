@@ -125,15 +125,15 @@ class BackupController extends Controller
     public function download(BackupMonitoring $backup)
     {
         if (
-            !$backup->file_path
-            || !$backup->checksum
-            || !Storage::disk('local')->exists($backup->file_path)
-            || !$backup->verifyChecksum()
+            ! $backup->file_path
+            || ! $backup->checksum
+            || ! Storage::disk('local')->exists($backup->file_path)
+            || ! $backup->verifyChecksum()
         ) {
             return back()->with('error', 'Backup file not found on disk.');
         }
 
-        return Storage::disk('local')->download($backup->file_path, 'rgv-backup-' . $backup->created_at->format('Y-m-d-His') . '.zip');
+        return Storage::disk('local')->download($backup->file_path, 'rgv-backup-'.$backup->created_at->format('Y-m-d-His').'.zip');
     }
 
     private function createBackup(): BackupMonitoring
@@ -151,7 +151,7 @@ class BackupController extends Controller
 
     private function backupFailureMessage(BackupMonitoring $backup, string $fallback): string
     {
-        return str_starts_with((string) $backup->message, 'MySQL client tools missing:')
+        return str_starts_with((string) $backup->message, 'PostgreSQL client tools missing:')
             ? $backup->message
             : $fallback;
     }
@@ -250,17 +250,17 @@ class BackupController extends Controller
     {
         $path = base_path('.env');
 
-        if (!file_exists($path)) {
+        if (! file_exists($path)) {
             return;
         }
 
         $content = file_get_contents($path);
-        $pattern = '/^' . preg_quote($key, '/') . '=.*$/m';
+        $pattern = '/^'.preg_quote($key, '/').'=.*$/m';
 
         if (preg_match($pattern, $content)) {
-            $content = preg_replace($pattern, $key . '=' . $value, $content);
+            $content = preg_replace($pattern, $key.'='.$value, $content);
         } else {
-            $content .= PHP_EOL . $key . '=' . $value;
+            $content .= PHP_EOL.$key.'='.$value;
         }
 
         file_put_contents($path, $content);

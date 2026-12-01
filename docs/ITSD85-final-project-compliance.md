@@ -5,18 +5,23 @@
 **Scope:** Code, configuration and locally executed evidence. GitHub repository settings,
 Google Classroom, the public deployment and real users were not available.
 
+> **Current database status:** This matrix contains historical verification from
+> the former MySQL deployment. Runtime configuration now targets the shared
+> Supabase PostgreSQL project; a live connection and migration have not been
+> completed because the local database password is not configured. MySQL results
+> below are not evidence of current Supabase operation.
+
 Status: **PASS** implementation meets the criterion and was executed locally;
 **PARTIAL** implemented but a required part or proof is missing;
 **FAIL** absent or contradicted; **UNVERIFIED** depends on external access.
 
 ## Executive result
 
-**Technical requirements are implemented and verified locally. External evidence is not.**
+**Application configuration and offline tests are available; live Supabase operation is not yet verified.**
 
-Every functional, API, database, security, quality and technology-integration
-requirement below was exercised against a running MySQL instance. What remains
-outstanding is evidence that only the team can produce: a public HTTPS address,
-a green remote pipeline run, user acceptance testing, and the release tag.
+Prior MySQL verification remains historical. Current database credentials,
+schema application, and data reconciliation must be verified against the
+shared Supabase project before claiming live operation.
 
 ## Minimum technical requirements
 
@@ -24,7 +29,7 @@ a green remote pipeline run, user acceptance testing, and the release tag.
 
 | ID | Status | Evidence |
 |---|---|---|
-| F1 | PASS | `Frontend/app` is a React SPA served at `/app`; `src/lib/api.ts` is its only network layer and targets `/api/v1`. The Flutter app calls only `/api/v1/mobile`. Neither touches the database. |
+| F1 | PASS | `Frontend/app` is a React SPA served at `/app`; `src/lib/api.ts` targets `/api/v1`. Flutter connects directly to Supabase Auth, RPCs, and Realtime; it does not call Laravel. |
 | F2 | PASS | 9 SPA screens (login, dashboard, inventory list/detail/create/edit, borrow list/detail/create, profile) plus 102 Blade views. |
 | F3 | PASS | zod schemas mirror server rules; API `error.details` map to fields; a 422 envelope is asserted in tests and was verified live. |
 | F4 | PARTIAL | Mobile-first Tailwind with responsive breakpoints; 360 px screenshot evidence still required. |
@@ -49,10 +54,10 @@ a green remote pipeline run, user acceptance testing, and the release tag.
 
 | ID | Status | Evidence |
 |---|---|---|
-| D1 | PASS | MySQL 8.4/MariaDB 10.4 schema: 38 tables, 27 foreign keys, primary keys, unique constraints, indexes. |
-| D2 | PASS | 36 migrations + seeders; `migrate` and `db:seed` executed against MySQL. |
+| D1 | PARTIAL | Laravel migrations target Supabase PostgreSQL; the shared project's live schema has not been verified. |
+| D2 | PARTIAL | CI validates migrations/seeders against isolated PostgreSQL; they have not been run against the shared Supabase project. |
 | D3 | PASS | Credentials from environment only; `.env` ignored; `.env.example` complete (asserted by `EnvExampleCoverageTest`). |
-| D4 | PASS | **Restore drill executed**: 195 KB dump restored into a separate database; 7/7 row counts matched; 27 FKs and 38 indexed tables intact. Record in `docs/evaluation/backup-restore-drill.md`; scripts in `scripts/`. |
+| D4 | PARTIAL | A MySQL restore drill exists as historical evidence. A PostgreSQL backup/restore drill against a separate Supabase project remains required. |
 
 ### Quality and security (Q)
 
@@ -68,12 +73,12 @@ a green remote pipeline run, user acceptance testing, and the release tag.
 
 | ID | Status | Evidence |
 |---|---|---|
-| DP1 | PARTIAL | `compose.yaml` defines db, app, web, caddy, ollama, optional tunnel. Docker is **not installed on this machine**, so the stack was not started here. |
+| DP1 | PARTIAL | `compose.yaml` defines app, web, caddy, ollama, optional tunnel; no local database container. Docker is **not installed on this machine**, so the stack was not started here. |
 | DP2 | PARTIAL | `deploy/Caddyfile` routes `/app/*` to the SPA and everything else to Laravel. Not executed locally. |
 | DP3 | UNVERIFIED | No public URL yet; requires the team runner and tunnel/domain. |
 | DP4 | PARTIAL | Workflow runs lint + tests on PRs and deploys on `main` with a commit-matching health check. No green remote run yet. |
 | DP5 | PARTIAL | Ruleset definition committed at `.github/rulesets/protect-main.json` with 6 required checks; applying it needs `scripts/setup-branch-ruleset.sh` and repo admin access. |
-| DP6 | PASS | MySQL data in the `db-data` volume; survives redeploys. |
+| DP6 | UNVERIFIED | Supabase is configured as the managed database; live persistence and project access have not been verified. |
 
 ### Technology integration (T)
 
@@ -101,11 +106,11 @@ a green remote pipeline run, user acceptance testing, and the release tag.
 - Backend: **214 tests, 1048 assertions**, run 5 consecutive times with zero failures.
 - SPA: **8 tests** passing; ESLint clean; production build clean.
 - Flutter: **35 tests** passing; analyzer and formatter clean.
-- Live HTTP against MySQL: **72 checks, 72 passed** â€” admin portal pages, employee pages,
+- Historical live HTTP against MySQL: **72 checks, 72 passed** â€” admin portal pages, employee pages,
   public routes, role separation (403s), v1 CRUD, error envelope, AI endpoints with
   traceability, mobile app endpoint set, and admin-creates-employee then app login.
-- MySQL: 38 tables, 27 foreign keys, migrations and seeders executed.
-- Backup/restore drill: executed and verified (7/7 tables matched).
+- Historical MySQL snapshot: 38 tables, 27 foreign keys, migrations and seeders executed.
+- Historical MySQL backup/restore drill: 7/7 tables matched; current Supabase recovery remains unverified.
 - OpenAPI: 32/32 served endpoints documented, enforced by test.
 
 Not executed here: Docker Compose, Caddy routing, Cloudflare Tunnel, GitHub Actions runs,

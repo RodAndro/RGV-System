@@ -10,7 +10,7 @@ import '../../borrow/screens/borrow_form_screen.dart';
 import '../data/inventory_repository.dart';
 import '../models/inventory_item.dart';
 
-/// Browses active Laravel inventory and starts a borrow request for an item.
+/// Browses active Supabase inventory and starts a borrow request for an item.
 class InventorySearchScreen extends StatefulWidget {
   const InventorySearchScreen({super.key});
 

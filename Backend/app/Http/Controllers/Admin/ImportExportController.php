@@ -135,7 +135,7 @@ class ImportExportController extends Controller
             $columns,
             $count,
             fn () => new InventoryExport($filters, $columns),
-            'inventory-export-' . now()->format('Y-m-d') . '.' . $format
+            $this->exportFileName('inventory', $format, now()->format('Y-m-d'))
         );
     }
 
@@ -155,7 +155,7 @@ class ImportExportController extends Controller
             $columns,
             $count,
             fn () => new BookingsExport($filters, $columns),
-            'bookings-export-' . now()->format('Y-m-d') . '.' . $format
+            $this->exportFileName('bookings', $format, now()->format('Y-m-d'))
         );
     }
 
@@ -186,7 +186,12 @@ class ImportExportController extends Controller
     {
         abort_unless($exportLog->file_path && Storage::disk('local')->exists($exportLog->file_path), 404);
 
-        return Storage::disk('local')->download($exportLog->file_path);
+        $date = $exportLog->created_at?->format('Y-m-d') ?? now()->format('Y-m-d');
+
+        return Storage::disk('local')->download(
+            $exportLog->file_path,
+            $this->exportFileName($exportLog->type, $exportLog->format, $date)
+        );
     }
 
     private function exportOrQueue(Request $request, string $type, string $format, array $filters, array $columns, int $count, callable $exportFactory, string $fileName)
@@ -234,6 +239,18 @@ class ImportExportController extends Controller
         }
 
         return Excel::download($exportFactory(), $fileName);
+    }
+
+    private function exportFileName(string $type, string $format, string $date): string
+    {
+        $prefix = match ($type) {
+            'bookings' => 'bookings-report',
+            'inventory' => 'inventory-report',
+            'users' => 'users-redacted',
+            default => 'export',
+        };
+
+        return "{$prefix}-{$date}.{$format}";
     }
 
     private function arrayToXml(array $data, \SimpleXMLElement &$xml): void
@@ -329,17 +346,30 @@ class ImportExportController extends Controller
         foreach ($row as $key => $value) {
             $normalizedKey = strtolower(trim((string) $key));
             $value = is_string($value) ? trim($value) : $value;
+            $value = $value === '' ? null : $value;
 
-            if (in_array($normalizedKey, ['item_code', 'code'], true)) {
+            if (in_array($normalizedKey, ['item_code', 'item code', 'code'], true)) {
                 $mapped['item_code'] = $value;
-            } elseif (in_array($normalizedKey, ['title', 'name'], true)) {
+            } elseif (in_array($normalizedKey, ['title', 'name', 'tool name', 'tool_name'], true)) {
                 $mapped['name'] = $value;
-            } elseif (in_array($normalizedKey, ['stock', 'quantity', 'qty'], true)) {
-                $mapped['quantity'] = (int) $value;
+            } elseif ($normalizedKey === 'brand') {
+                $mapped['brand'] = $value;
+            } elseif (in_array($normalizedKey, ['stock', 'quantity', 'qty', 'qty.'], true)) {
+                $mapped['quantity'] = $value;
             } elseif (in_array($normalizedKey, ['price', 'unit_cost', 'cost'], true)) {
-                $mapped['unit_cost'] = (float) $value;
+                $mapped['unit_cost'] = $value;
             } elseif ($normalizedKey === 'category') {
                 $mapped['category'] = $value;
+            } elseif ($normalizedKey === 'description') {
+                $mapped['description'] = $value;
+            } elseif ($normalizedKey === 'unit') {
+                $mapped['unit'] = $value;
+            } elseif ($normalizedKey === 'status') {
+                $mapped['status'] = $value;
+            } elseif ($normalizedKey === 'condition') {
+                $mapped['condition'] = $value;
+            } elseif ($normalizedKey === 'location') {
+                $mapped['location'] = $value;
             }
         }
 
@@ -351,14 +381,26 @@ class ImportExportController extends Controller
         $errors = [];
 
         if ($type === 'inventory') {
+            if (empty($data['item_code'] ?? null)) {
+                $errors[] = 'Item code is required';
+            }
             if (empty($data['name'] ?? null)) {
                 $errors[] = 'Name is required';
             }
-            if (isset($data['quantity']) && (!is_numeric($data['quantity']) || $data['quantity'] < 0)) {
-                $errors[] = 'Quantity must be 0 or greater';
+            if (empty($data['category'] ?? null)) {
+                $errors[] = 'Category is required';
+            }
+            if (!isset($data['quantity']) || filter_var($data['quantity'], FILTER_VALIDATE_INT) === false || $data['quantity'] < 0) {
+                $errors[] = 'Quantity must be a whole number greater than or equal to zero';
             }
             if (isset($data['unit_cost']) && (!is_numeric($data['unit_cost']) || $data['unit_cost'] < 0)) {
                 $errors[] = 'Unit cost must be 0 or greater';
+            }
+            if (isset($data['status']) && !in_array($data['status'], ['available', 'borrowed', 'maintenance', 'damaged'], true)) {
+                $errors[] = 'Status is invalid';
+            }
+            if (isset($data['condition']) && !in_array($data['condition'], ['new', 'good', 'fair', 'poor'], true)) {
+                $errors[] = 'Condition is invalid';
             }
         } else {
             if (empty($data['name'] ?? null)) {

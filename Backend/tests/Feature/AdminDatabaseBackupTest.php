@@ -9,9 +9,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Backup\Tasks\Backup\DbDumperFactory;
 use Tests\Concerns\WithRoles;
 use Tests\TestCase;
-use Spatie\Backup\Tasks\Backup\DbDumperFactory;
 use ZipArchive;
 
 class AdminDatabaseBackupTest extends TestCase
@@ -19,22 +19,21 @@ class AdminDatabaseBackupTest extends TestCase
     use RefreshDatabase;
     use WithRoles;
 
-    public function test_backup_archives_are_configured_for_mysql_sql_only(): void
+    public function test_backup_archives_are_configured_for_postgresql_sql_only(): void
     {
-        $this->assertSame(['mysql'], config('backup.backup.source.databases'));
+        $this->assertSame(['pgsql'], config('backup.backup.source.databases'));
         $this->assertSame([], config('backup.backup.source.files.include'));
         $this->assertSame('sql', config('backup.backup.database_dump_file_extension'));
     }
 
-    public function test_configured_mysql_client_directory_is_used_for_dumps(): void
+    public function test_configured_postgresql_client_directory_is_used_for_dumps(): void
     {
-        config()->set('database.connections.mysql.dump.set_dump_binary_path', '/usr/bin');
+        config()->set('database.connections.pgsql.dump.set_dump_binary_path', '/usr/bin');
 
-        $command = DbDumperFactory::createFromConnection('mysql')
+        $command = DbDumperFactory::createFromConnection('pgsql')
             ->getDumpCommand('database.sql', '/tmp/credentials.cnf');
 
-        // The configured bin directory must be honoured so a deployment can
-        // point at its own mysqldump instead of relying on PATH.
+        // The configured bin directory must be honoured by the dump command.
         $this->assertStringContainsString('/usr/bin', $command);
         $this->assertStringContainsString('database.sql', $command);
     }
@@ -76,7 +75,7 @@ class AdminDatabaseBackupTest extends TestCase
             BackupMonitoring::create([
                 'disk' => 'local',
                 'status' => 'failed',
-                'message' => 'Demo backup ' . $index,
+                'message' => 'Demo backup '.$index,
             ]);
         }
 
@@ -93,7 +92,7 @@ class AdminDatabaseBackupTest extends TestCase
     {
         $admin = $this->createAdmin();
         $path = tempnam(sys_get_temp_dir(), 'rgv-backup-test-');
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $zip->open($path, ZipArchive::OVERWRITE);
         $zip->addFromString('readme.txt', 'No database dump');
         $zip->close();
@@ -129,19 +128,19 @@ class AdminDatabaseBackupTest extends TestCase
         ]);
     }
 
-    public function test_missing_mysql_client_tools_are_reported_with_setup_instructions(): void
+    public function test_missing_postgresql_client_tools_are_reported_with_setup_instructions(): void
     {
         Mail::fake();
         $monitor = BackupMonitoring::create(['disk' => 'local', 'status' => 'queued']);
         Artisan::shouldReceive('call')->once()->andReturn(1);
-        Artisan::shouldReceive('output')->once()->andReturn('"mysqldump" is not recognized as an internal or external command.');
+        Artisan::shouldReceive('output')->once()->andReturn('"pg_dump" is not recognized as an internal or external command.');
 
         RunBackup::dispatchSync($monitor->id);
 
         $this->assertDatabaseHas('backup_monitoring', [
             'id' => $monitor->id,
             'status' => 'failed',
-            'message' => 'MySQL client tools missing: install mysqldump and set DB_DUMP_BINARY_PATH to its bin folder, or add it to PATH.',
+            'message' => 'PostgreSQL client tools missing: install pg_dump and set DB_DUMP_BINARY_PATH to its bin folder, or add it to PATH.',
         ]);
     }
 
@@ -151,16 +150,16 @@ class AdminDatabaseBackupTest extends TestCase
         Storage::fake('local');
         $admin = $this->createAdmin();
         $monitor = BackupMonitoring::create(['disk' => 'local', 'status' => 'queued']);
-        $backupPath = config('backup.backup.name') . '/database.zip';
+        $backupPath = config('backup.backup.name').'/database.zip';
 
         Artisan::shouldReceive('call')
             ->once()
             ->andReturnUsing(function () use ($backupPath): int {
                 $disk = Storage::disk('local');
                 $disk->makeDirectory(dirname($backupPath));
-                $zip = new ZipArchive();
+                $zip = new ZipArchive;
                 $zip->open($disk->path($backupPath), ZipArchive::CREATE | ZipArchive::OVERWRITE);
-                $zip->addFromString('db-dumps\\mysql-rgv_system.sql', 'CREATE TABLE backup_test (id integer);');
+                $zip->addFromString('db-dumps\\pgsql-postgres.sql', 'CREATE TABLE backup_test (id integer);');
                 $zip->close();
 
                 return 0;
@@ -180,7 +179,7 @@ class AdminDatabaseBackupTest extends TestCase
 
         $this->actingAs($admin)
             ->get(route('admin.backups.download', $monitor))
-            ->assertDownload('rgv-backup-' . $monitor->created_at->format('Y-m-d-His') . '.zip');
+            ->assertDownload('rgv-backup-'.$monitor->created_at->format('Y-m-d-His').'.zip');
     }
 
     public function test_export_generates_and_downloads_a_new_backup_zip(): void
@@ -188,16 +187,16 @@ class AdminDatabaseBackupTest extends TestCase
         Mail::fake();
         Storage::fake('local');
         $admin = $this->createAdmin();
-        $backupPath = config('backup.backup.name') . '/export.zip';
+        $backupPath = config('backup.backup.name').'/export.zip';
 
         Artisan::shouldReceive('call')
             ->once()
             ->andReturnUsing(function () use ($backupPath): int {
                 $disk = Storage::disk('local');
                 $disk->makeDirectory(dirname($backupPath));
-                $zip = new ZipArchive();
+                $zip = new ZipArchive;
                 $zip->open($disk->path($backupPath), ZipArchive::CREATE | ZipArchive::OVERWRITE);
-                $zip->addFromString('db-dumps\\mysql-rgv_system.sql', 'CREATE TABLE backup_test (id integer);');
+                $zip->addFromString('db-dumps\\pgsql-postgres.sql', 'CREATE TABLE backup_test (id integer);');
                 $zip->close();
 
                 return 0;

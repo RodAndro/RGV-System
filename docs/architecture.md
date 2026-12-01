@@ -5,8 +5,9 @@
 ```text
 Browser (SPA at /app) --HTTPS--> Cloudflare Tunnel --> Caddy --handle_path /app/*--> React SPA (nginx)
 Browser (portal)     --------------------------------> Caddy --catch-all--------> Laravel 12
-Flutter app --HTTPS + Bearer token--> /api/v1/mobile/* ----------------------> Laravel 12
-Laravel --private network--> MySQL 8.4 (db-data volume)
+React SPA --HTTPS--> Laravel 12 API
+Laravel 12 --TLS/PostgreSQL--> Shared Supabase project
+Flutter app --HTTPS Auth/RPC/Realtime------------------> Shared Supabase project
 Laravel --private network--> Ollama (report assistant)
 ```
 
@@ -15,9 +16,10 @@ ports. It strips and forwards `/app/*` to the React SPA and forwards every
 other path to the Laravel container, so each pre-existing Laravel URL keeps its
 original owner. The browser never reaches the database or Ollama directly.
 
-Laravel is the single source of identity and data access. The Flutter app
-authenticates against Laravel and uses only `/api/v1/mobile`; it holds no
-database credentials or service keys.
+Supabase PostgreSQL is the shared source of business data. Laravel accesses it
+through its PostgreSQL connection; Flutter uses Supabase Auth and restricted
+RPCs directly. The native app does not call Laravel and holds no database
+connection string or privileged key.
 
 ## Repository boundaries
 
@@ -43,39 +45,40 @@ database credentials or service keys.
 - `Backend/bootstrap/app.php` renders the uniform
   `{"error": {"code", "message", "details"}}` envelope for `/api/v1`.
 - `Backend/app/Support/HealthProbe.php` backs `GET /api/health`.
-- `Backend/app/Support/SqlDialect.php` centralises the few engine-specific date
-  expressions so MySQL and the SQLite test suite never drift apart.
+- `Backend/app/Support/SqlDialect.php` centralises PostgreSQL date expressions
+  and the SQLite-only test fallback.
 - Domain workflows such as borrowing and stock reservation live in
   `Backend/app/Services/BorrowService.php` and are reused by the v1 API rather
   than reimplemented.
 - `Backend/app/Models/` and `Backend/database/migrations/` define the relational
-  schema. The audit checksum chain is serialised with a MySQL named lock.
+  schema. PostgreSQL advisory locks serialize audit checksum-chain writes.
 - `Backend/app/Services/DatabaseRetrievalService.php` runs allow-listed report
   aggregates for the admin chatbot; it does not accept SQL from a model.
 - `Backend/app/Services/OllamaService.php` calls the configured local Ollama
   host. There is no hosted AI fallback.
 - `Frontend/app/src/lib/api.ts` is the single network layer for the SPA.
-- `Frontend/mobile/lib/core/network/mobile_api_client.dart` is the single
-  network layer for the Flutter app; it targets `/api/v1/mobile` only.
-- Mobile reads and writes are online-only: if the API is unreachable the
+- `Frontend/mobile/lib/core/network/supabase_mobile_client.dart` maps mobile
+  workflows to Supabase RPCs and Realtime.
+- Mobile reads and writes are online-only: if Supabase is unreachable the
   operation fails visibly and is not treated as saved.
-- `compose.yaml` defines `db`, `app`, `web`, `caddy`, `ollama` and an optional
-  `tunnel`. Only Caddy publishes 80/443; database data persists in `db-data`.
+- `compose.yaml` defines `app`, `web`, `caddy`, `ollama` and an optional
+  `tunnel`. Only Caddy publishes 80/443; the database is managed by Supabase.
 
 ## Runtime dependency choices
 
 | Service | Runtime choice |
 |---|---|
-| Relational data | MySQL 8.4 container (`db-data` volume). A managed MySQL/MariaDB endpoint can be substituted with `DB_HOST`. |
+| Relational data | Shared Supabase PostgreSQL project; no local database container or data volume. |
 | Web client | React 18 + TypeScript static build served by nginx in the `web` service |
 | Staff portal | Laravel Blade rendered by the `app` service |
-| Mobile authentication | Laravel Sanctum bearer tokens; Laravel users + Spatie roles are the source of identity |
+| Mobile authentication | Supabase Auth; linked to active Laravel employee records and role metadata |
 | AI inference | Private Ollama 0.40.16 service, default model `qwen3:1.7b` (Apache 2.0) |
 | Files/backups | Laravel local private storage on a persistent volume |
 | HTTP/TLS | Caddy reverse proxy; no public database, Laravel or Ollama ports |
 | Email | Laravel mail configuration, local log driver by default |
 
-Laravel owns authentication end to end. Borrow and return retries use shared
+Laravel session authentication remains for its portal. Mobile employee identity
+and password changes are synchronized through Supabase Auth. Borrow and return retries use shared
 idempotency tables, and scanned QR tokens resolve against current inventory
 rows. See [mobile-api-boundary.md](mobile-api-boundary.md).
 

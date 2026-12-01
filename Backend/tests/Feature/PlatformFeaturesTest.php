@@ -74,6 +74,41 @@ class PlatformFeaturesTest extends TestCase
         Queue::assertPushed(ProcessInventoryImport::class);
     }
 
+    public function test_inventory_page_import_queues_the_absolute_local_file_path(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+
+        $user = $this->createAdmin();
+        $file = UploadedFile::fake()->createWithContent(
+            'inventory.csv',
+            "item_code,name,description,category,quantity,unit_cost\nRGV-002,Drill,Power drill,Tools,4,125.00\n"
+        );
+
+        $this->actingAs($user)
+            ->post(route('admin.inventories.import'), [
+                'file' => $file,
+                'duplicate_strategy' => 'skip',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $storedFiles = Storage::disk('local')->allFiles('imports');
+        $this->assertCount(1, $storedFiles);
+        $expectedPath = Storage::disk('local')->path($storedFiles[0]);
+
+        Queue::assertPushed(
+            ProcessInventoryImport::class,
+            static function (ProcessInventoryImport $job) use ($expectedPath): bool {
+                $path = (new \ReflectionClass($job))
+                    ->getProperty('path')
+                    ->getValue($job);
+
+                return $path === $expectedPath;
+            }
+        );
+    }
+
     public function test_low_stock_alert_only_fires_when_inventory_crosses_the_threshold(): void
     {
         Notification::fake();
@@ -388,7 +423,8 @@ class PlatformFeaturesTest extends TestCase
             ->assertDontSee('manager');
 
         $this->post(route('admin.users.store'), [
-            'name' => 'Unsupported Role User',
+            'first_name' => 'Unsupported',
+            'surname' => 'User',
             'email' => 'unsupported-role@example.test',
             'password' => 'SecurePassword123!',
             'password_confirmation' => 'SecurePassword123!',
@@ -402,6 +438,58 @@ class PlatformFeaturesTest extends TestCase
         ])->assertSessionHasErrors('role');
 
         $this->assertTrue($employee->fresh()->hasRole('employee'));
+    }
+
+    public function test_user_creation_separates_name_parts_and_accepts_an_11_digit_phone_number(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)
+            ->get(route('admin.users.create'))
+            ->assertOk()
+            ->assertSee('name="first_name"', false)
+            ->assertSee('name="middle_initial"', false)
+            ->assertSee('name="surname"', false)
+            ->assertSee('placeholder="0912 345 6789"', false);
+
+        $this->actingAs($admin)->post(route('admin.users.store'), [
+            'first_name' => 'Maria',
+            'middle_initial' => 'b',
+            'surname' => 'Santos',
+            'email' => 'maria.santos@example.test',
+            'phone' => '09123456789',
+            'password' => 'SecurePassword123!',
+            'password_confirmation' => 'SecurePassword123!',
+            'role' => 'admin',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'maria.santos@example.test',
+            'name' => 'Maria B. Santos',
+            'phone' => '09123456789',
+        ]);
+    }
+
+    public function test_phone_number_cannot_exceed_11_digits_when_creating_or_editing_a_user(): void
+    {
+        $admin = $this->createAdmin();
+        $this->actingAs($admin)->post(route('admin.users.store'), [
+            'first_name' => 'Long',
+            'surname' => 'Number',
+            'email' => 'long.phone@example.test',
+            'phone' => '091234567890',
+            'password' => 'SecurePassword123!',
+            'password_confirmation' => 'SecurePassword123!',
+            'role' => 'admin',
+        ])->assertSessionHasErrors('phone');
+
+        $employee = $this->createEmployee();
+        $this->put(route('admin.users.update', $employee), [
+            'name' => $employee->name,
+            'email' => $employee->email,
+            'phone' => '091234567890',
+            'role' => 'employee',
+        ])->assertSessionHasErrors('phone');
     }
 
     public function test_last_admin_cannot_be_demoted_or_deactivated(): void
@@ -426,12 +514,24 @@ class PlatformFeaturesTest extends TestCase
 
     public function test_admin_created_employee_can_log_into_the_mobile_app(): void
     {
-        Http::fake();
+        $supabaseAuthId = 'c8f89279-49e1-4f4a-9c2a-a4562cba7611';
+        Http::fake(function ($request) use ($supabaseAuthId) {
+            if ($request->method() === 'GET') {
+                return Http::response(['users' => []]);
+            }
+
+            if ($request->method() === 'POST') {
+                return Http::response(['id' => $supabaseAuthId], 201);
+            }
+
+            return Http::response([]);
+        });
 
         $admin = $this->createAdmin();
 
         $this->actingAs($admin)->post(route('admin.users.store'), [
-            'name' => 'Mobile Employee',
+            'first_name' => 'Mobile',
+            'surname' => 'Employee',
             'email' => 'mobile.employee@example.test',
             'password' => 'SecurePassword123!',
             'password_confirmation' => 'SecurePassword123!',
@@ -440,11 +540,13 @@ class PlatformFeaturesTest extends TestCase
 
         $employee = User::where('email', 'mobile.employee@example.test')->firstOrFail();
 
-        // The local account is complete on its own; no external identity
-        // provider is contacted during provisioning.
         $this->assertTrue($employee->hasRole('employee'));
         $this->assertTrue(Hash::check('SecurePassword123!', $employee->password));
-        Http::assertNothingSent();
+        $this->assertSame($supabaseAuthId, $employee->supabase_auth_id);
+        Http::assertSent(
+            fn ($request) => $request->method() === 'POST'
+                && str_ends_with($request->url(), '/auth/v1/admin/users')
+        );
 
         // And the employee can sign into the mobile API with those credentials.
         $this->postJson('/api/v1/mobile/auth/login', [
@@ -469,6 +571,19 @@ class PlatformFeaturesTest extends TestCase
 
     public function test_admin_employee_edits_update_the_local_account_and_revoke_tokens_after_password_change(): void
     {
+        $supabaseAuthId = 'e520a873-30d6-4f17-bc83-8a468f4ce1dd';
+        Http::fake(function ($request) use ($supabaseAuthId) {
+            if ($request->method() === 'GET') {
+                return Http::response(['users' => []]);
+            }
+
+            if ($request->method() === 'POST') {
+                return Http::response(['id' => $supabaseAuthId], 201);
+            }
+
+            return Http::response([]);
+        });
+
         $admin = $this->createAdmin();
         $employee = $this->createEmployee(['email' => 'before@example.test']);
         $token = $employee->createToken('test')->accessToken;
@@ -476,7 +591,7 @@ class PlatformFeaturesTest extends TestCase
         $this->actingAs($admin)->put(route('admin.users.update', $employee), [
             'name' => 'Updated Employee',
             'email' => 'after@example.test',
-            'phone' => '+639123456789',
+            'phone' => '09123456789',
             'address' => 'Davao City',
             'password' => 'UpdatedPassword123!',
             'password_confirmation' => 'UpdatedPassword123!',
@@ -496,6 +611,7 @@ class PlatformFeaturesTest extends TestCase
             ->assertOk()
             ->assertSee("Credentials for 'Updated Employee' have been updated successfully.");
         $this->assertTrue(Hash::check('UpdatedPassword123!', $employee->fresh()->password));
+        $this->assertSame($supabaseAuthId, $employee->fresh()->supabase_auth_id);
         // A password change must invalidate every issued bearer token.
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->id]);
     }

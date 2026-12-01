@@ -7,6 +7,8 @@ use App\Models\LoginHistory;
 use App\Models\User;
 use App\Notifications\EmployeeStatusUpdated;
 use App\Notifications\UserStatusChanged;
+use App\Services\SupabaseAuthAdminService;
+use App\Services\SupabaseAuthSyncException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -41,34 +43,51 @@ class UserController extends Controller
         return view('admin.users.create', compact('roles'));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, SupabaseAuthAdminService $supabaseAuth)
     {
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+            'first_name' => ['required', 'string', 'max:100'],
+            'middle_initial' => ['nullable', 'string', 'max:1', 'regex:/^\p{L}$/u'],
+            'surname' => ['required', 'string', 'max:100'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
-            'phone' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'regex:/^[0-9]{1,11}$/'],
             'address' => ['nullable', 'string', 'max:500'],
             'role' => ['required', Rule::in(self::ASSIGNABLE_ROLES), Rule::exists('roles', 'name')->where('guard_name', 'web')],
+        ], [
+            'middle_initial.regex' => 'The middle initial must be a single letter.',
+            'phone.regex' => 'The phone number may contain up to 11 digits only.',
         ]);
+        $fullName = implode(' ', array_filter([
+            $validated['first_name'],
+            isset($validated['middle_initial']) ? mb_strtoupper($validated['middle_initial']).'.' : null,
+            $validated['surname'],
+        ], static fn ($part) => $part !== null));
 
-        $user = DB::transaction(function () use ($validated) {
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
-                'phone' => $validated['phone'] ?? null,
-                'address' => $validated['address'] ?? null,
-                'is_active' => true,
+        try {
+            $user = DB::transaction(function () use ($validated, $supabaseAuth, $fullName) {
+                $user = User::create([
+                    'name' => $fullName,
+                    'email' => $validated['email'],
+                    'password' => Hash::make($validated['password']),
+                    'phone' => $validated['phone'] ?? null,
+                    'address' => $validated['address'] ?? null,
+                    'is_active' => true,
+                ]);
+                $user->assignRole($validated['role']);
+
+                if ($validated['role'] === 'employee') {
+                    $authId = $supabaseAuth->syncUser($user, $validated['password']);
+                    $user->forceFill(['supabase_auth_id' => $authId])->save();
+                }
+
+                return $user;
+            });
+        } catch (SupabaseAuthSyncException $exception) {
+            return back()->withInput()->withErrors([
+                'supabase' => $exception->getMessage(),
             ]);
-
-            // Laravel is the single source of identity: the account, its
-            // password and its role are all that an employee needs to sign
-            // into the mobile app.
-            $user->assignRole($validated['role']);
-
-            return $user;
-        });
+        }
 
         return redirect()->route('admin.users.show', $user)
             ->with('success', "User '{$user->name}' has been created successfully.");
@@ -90,15 +109,20 @@ class UserController extends Controller
         return view('admin.users.edit', compact('user', 'roles'));
     }
 
-    public function update(Request $request, User $user)
-    {
+    public function update(
+        Request $request,
+        User $user,
+        SupabaseAuthAdminService $supabaseAuth,
+    ) {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', 'unique:users,email,'.$user->id],
-            'phone' => ['nullable', 'string', 'max:20'],
+            'phone' => ['nullable', 'string', 'regex:/^[0-9]{1,11}$/'],
             'address' => ['nullable', 'string', 'max:500'],
             'role' => ['required', Rule::in(self::ASSIGNABLE_ROLES), Rule::exists('roles', 'name')->where('guard_name', 'web')],
             'password' => ['nullable', 'confirmed', Rules\Password::defaults()],
+        ], [
+            'phone.regex' => 'The phone number may contain up to 11 digits only.',
         ]);
 
         if ($user->isAdmin()
@@ -121,9 +145,33 @@ class UserController extends Controller
         $credentialsChanged = $validated['email'] !== $user->email
             || ! empty($validated['password']);
 
-        DB::transaction(function () use ($user, $data, $validated) {
+        $previousRole = $user->roles()->value('name');
+        $supabaseAuthId = null;
+        if (
+            $validated['role'] === 'employee'
+            || ($previousRole === 'employee' && $user->supabase_auth_id !== null)
+        ) {
+            $supabaseUser = clone $user;
+            $supabaseUser->forceFill($data);
+            try {
+                $supabaseAuthId = $supabaseAuth->syncUser(
+                    $supabaseUser,
+                    $validated['password'] ?? null,
+                    role: $validated['role'],
+                );
+            } catch (SupabaseAuthSyncException $exception) {
+                return back()->withInput()->withErrors([
+                    'supabase' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($user, $data, $validated, $supabaseAuthId) {
             $user->update($data);
             $user->syncRoles([$validated['role']]);
+            if ($supabaseAuthId !== null) {
+                $user->forceFill(['supabase_auth_id' => $supabaseAuthId])->save();
+            }
         });
 
         if (! empty($validated['password'])) {
@@ -139,8 +187,11 @@ class UserController extends Controller
             ->with('success', $successMessage);
     }
 
-    public function destroy(Request $request, User $user)
-    {
+    public function destroy(
+        Request $request,
+        User $user,
+        SupabaseAuthAdminService $supabaseAuth,
+    ) {
         if ($user->id === auth()->id()) {
             return back()->with('error', 'You cannot delete your own account.');
         }
@@ -157,6 +208,14 @@ class UserController extends Controller
             return back()->withErrors(['password' => 'The password is incorrect.'])->withInput();
         }
 
+        if ($user->supabase_auth_id !== null) {
+            try {
+                $supabaseAuth->deleteUser($user->supabase_auth_id);
+            } catch (SupabaseAuthSyncException $exception) {
+                return back()->with('error', $exception->getMessage());
+            }
+        }
+
         $name = $user->name;
         $user->delete();
 
@@ -164,8 +223,11 @@ class UserController extends Controller
             ->with('success', "User '{$name}' has been deleted successfully.");
     }
 
-    public function toggleStatus(Request $request, User $user)
-    {
+    public function toggleStatus(
+        Request $request,
+        User $user,
+        SupabaseAuthAdminService $supabaseAuth,
+    ) {
         $newStatus = ! $user->is_active;
 
         if ($newStatus === false && $this->isLastActiveAdministrator($user)) {
@@ -178,6 +240,14 @@ class UserController extends Controller
 
         if (! Hash::check($request->password, $request->user()->password)) {
             return back()->withErrors(['password' => 'The password is incorrect.'])->withInput();
+        }
+
+        if ($user->isEmployee() && $user->supabase_auth_id !== null) {
+            try {
+                $supabaseAuth->syncUser($user, isActive: $newStatus);
+            } catch (SupabaseAuthSyncException $exception) {
+                return back()->with('error', $exception->getMessage());
+            }
         }
 
         $user->update([

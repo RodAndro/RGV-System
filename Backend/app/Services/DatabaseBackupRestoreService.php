@@ -35,13 +35,13 @@ class DatabaseBackupRestoreService
 
             $driver = $connection->getDriverName();
 
-            if (! in_array($driver, ['mysql', 'mariadb'], true)) {
+            if ($driver !== 'pgsql') {
                 throw new InvalidArgumentException(
                     "Database restore is not supported for the '{$driver}' driver."
                 );
             }
 
-            $this->runMysql($connection->getConfig(), $sqlPath);
+            $this->runPostgres($connection->getConfig(), $sqlPath);
         } finally {
             $zip->close();
 
@@ -113,34 +113,28 @@ class DatabaseBackupRestoreService
         return $path;
     }
 
-    /**
-     * Restore a mysqldump SQL file into the configured MySQL/MariaDB database.
-     */
-    private function runMysql(array $config, string $sqlPath): void
+    private function runPostgres(array $config, string $sqlPath): void
     {
         $binaryPath = trim((string) ($config['dump_binary_path'] ?? ''));
-        $exe = PHP_OS_FAMILY === 'Windows' ? 'mysql.exe' : 'mysql';
+        $exe = PHP_OS_FAMILY === 'Windows' ? 'psql.exe' : 'psql';
         $client = $binaryPath === ''
-            ? 'mysql'
+            ? $exe
             : rtrim($binaryPath, '/\\').DIRECTORY_SEPARATOR.$exe;
-
         $host = $config['host'] ?? null;
-        $host = is_array($host) ? reset($host) : $host;
 
         $command = array_values(array_filter([
             $client,
+            '--no-psqlrc',
+            '--set=ON_ERROR_STOP=1',
             $host ? '--host='.$host : null,
             ! empty($config['port']) ? '--port='.$config['port'] : null,
-            ! empty($config['username']) ? '--user='.$config['username'] : null,
-            '--default-character-set='.($config['charset'] ?? 'utf8mb4'),
-            '--database='.$config['database'],
+            ! empty($config['username']) ? '--username='.$config['username'] : null,
+            '--dbname='.$config['database'],
         ]));
-
-        // MYSQL_PWD avoids exposing the password in the process list.
         $environment = array_filter([
-            'MYSQL_PWD' => $config['password'] ?? null,
+            'PGPASSWORD' => $config['password'] ?? null,
+            'PGSSLMODE' => $config['sslmode'] ?? null,
         ], static fn ($value) => $value !== null && $value !== '');
-
         $handle = @fopen($sqlPath, 'rb');
 
         if ($handle === false) {

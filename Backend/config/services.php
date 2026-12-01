@@ -42,4 +42,11 @@ return [
         'timeout' => env('OLLAMA_TIMEOUT', 120),
     ],
 
+    'supabase' => [
+        'url' => env('SUPABASE_URL', env('SUPABASE_PROJECT_URL')),
+        'publishable_key' => env('SUPABASE_PUBLISHABLE_KEY'),
+        'secret_key' => env('SUPABASE_SECRET_KEY'),
+        'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
+    ],
+
 ];

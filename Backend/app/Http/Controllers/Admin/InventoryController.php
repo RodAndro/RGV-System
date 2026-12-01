@@ -11,8 +11,14 @@ use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+use PhpOffice\PhpSpreadsheet\NamedRange;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class InventoryController extends Controller
 {
@@ -283,77 +289,165 @@ class InventoryController extends Controller
     }
 
     /**
-     * Download an import template CSV with headers and example row.
+     * Download the Excel inventory import template.
      */
-    public function importTemplate()
+    public function importTemplate(Request $request)
     {
-        $headers = [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="inventory-import-template.csv"',
-        ];
+        abort_unless($request->query('format', 'xlsx') === 'xlsx', 422);
 
+        return $this->downloadInventoryXlsxTemplate();
+    }
+
+    private function downloadInventoryXlsxTemplate()
+    {
         $columns = [
             'item_code',
             'name',
+            'brand',
             'description',
             'category',
             'quantity',
             'unit',
-            'unit_cost',
             'status',
             'condition',
             'location',
             'low_stock_threshold',
             'date_added',
         ];
+        $categories = InventoryCategory::active()
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+        $categories = $categories ?: ['General'];
 
-        $exampleRow = [
-            'RGV-001',
-            'Sample Item',
-            'Sample description for this item',
-            'Office Supplies',
-            '10',
-            'pcs',
-            '25.50',
-            'available',
-            'good',
-            'Shelf A-1',
-            '5',
-            now()->format('Y-m-d'),
-        ];
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Inventory');
+        $sheet->fromArray($columns, null, 'A1');
+        $sheet->getStyle('A1:L1')->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter('A1:L1');
 
-        $callback = function () use ($columns, $exampleRow) {
-            $handle = fopen('php://output', 'w');
-            fputcsv($handle, $columns);
-            fputcsv($handle, $exampleRow);
-            fclose($handle);
-        };
+        foreach ([
+            'A' => 18, 'B' => 28, 'C' => 18, 'D' => 36, 'E' => 24, 'F' => 14,
+            'G' => 14, 'H' => 18, 'I' => 18, 'J' => 22, 'K' => 22, 'L' => 16,
+        ] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
 
-        return response()->stream($callback, 200, $headers);
+        $options = $spreadsheet->createSheet();
+        $options->setTitle('Options');
+        $options->setSheetState(Worksheet::SHEETSTATE_HIDDEN);
+        $statusOptions = ['available', 'borrowed', 'maintenance', 'damaged'];
+        $conditionOptions = ['new', 'good', 'fair', 'poor'];
+
+        foreach ($categories as $index => $category) {
+            $options->setCellValue('A' . ($index + 1), $category);
+        }
+        foreach ($statusOptions as $index => $status) {
+            $options->setCellValue('B' . ($index + 1), $status);
+        }
+        foreach ($conditionOptions as $index => $condition) {
+            $options->setCellValue('C' . ($index + 1), $condition);
+        }
+
+        $spreadsheet->addNamedRange(new NamedRange(
+            'InventoryCategories',
+            $options,
+            '$A$1:$A$' . count($categories)
+        ));
+        $spreadsheet->addNamedRange(new NamedRange(
+            'InventoryStatuses',
+            $options,
+            '$B$1:$B$' . count($statusOptions)
+        ));
+        $spreadsheet->addNamedRange(new NamedRange(
+            'InventoryConditions',
+            $options,
+            '$C$1:$C$' . count($conditionOptions)
+        ));
+
+        $this->applyListValidation($sheet, 'E', '=InventoryCategories', false);
+        $this->applyListValidation($sheet, 'H', '=InventoryStatuses');
+        $this->applyListValidation($sheet, 'I', '=InventoryConditions');
+        $this->applyQuantityValidation($sheet, 'F');
+        $spreadsheet->setActiveSheetIndex(0);
+
+        return response()->streamDownload(
+            static fn () => (new Xlsx($spreadsheet))->save('php://output'),
+            'inventory-import-template.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        );
+    }
+
+    private function applyListValidation(
+        Worksheet $sheet,
+        string $column,
+        string $formula,
+        bool $showErrorMessage = true
+    ): void {
+        $validation = (new DataValidation())
+            ->setType(DataValidation::TYPE_LIST)
+            ->setErrorStyle(DataValidation::STYLE_STOP)
+            ->setAllowBlank(false)
+            ->setShowInputMessage(true)
+            ->setShowErrorMessage($showErrorMessage)
+            ->setErrorTitle('Invalid value')
+            ->setError('Choose a value from the list.')
+            ->setPromptTitle('Choose a value')
+            ->setPrompt('Select a value from the dropdown list.')
+            ->setFormula1($formula);
+
+        for ($row = 2; $row <= 1001; $row++) {
+            $sheet->getCell("{$column}{$row}")
+                ->setDataValidation(clone $validation);
+        }
+    }
+
+    private function applyQuantityValidation(Worksheet $sheet, string $column): void
+    {
+        $validation = (new DataValidation())
+            ->setType(DataValidation::TYPE_WHOLE)
+            ->setOperator(DataValidation::OPERATOR_GREATERTHANOREQUAL)
+            ->setFormula1('0')
+            ->setAllowBlank(false)
+            ->setShowErrorMessage(true)
+            ->setErrorTitle('Invalid quantity')
+            ->setError('Enter a whole number greater than or equal to zero.');
+
+        for ($row = 2; $row <= 1001; $row++) {
+            $sheet->getCell("{$column}{$row}")
+                ->setDataValidation(clone $validation);
+        }
     }
 
     /**
-     * Import inventory items from uploaded CSV/XLSX file.
+     * Import inventory items from an uploaded Excel file.
      */
     public function import(Request $request)
     {
-        $request->validate([
-            'file' => 'required|file|mimes:csv,xlsx,xls|max:51200',
+        $validated = $request->validate([
+            'file' => 'required|file|mimes:xlsx,xls|max:51200',
             'duplicate_strategy' => 'required|in:skip,update',
         ]);
 
-        $path = $request->file('file')->store('imports');
+        $file = $validated['file'];
+        $path = $file->store('imports', 'local');
+        $duplicateStrategy = $validated['duplicate_strategy'];
 
         $importLog = ImportLog::create([
             'user_id' => auth()->id(),
             'type' => 'inventory',
-            'file_name' => $request->file('file')->getClientOriginalName(),
+            'file_name' => $file->getClientOriginalName(),
             'status' => 'queued',
-            'duplicate_strategy' => $request->duplicate_strategy,
-            'started_at' => now(),
+            'duplicate_strategy' => $duplicateStrategy,
         ]);
 
-        ProcessInventoryImport::dispatch($importLog->id, $path, $request->duplicate_strategy);
+        ProcessInventoryImport::dispatch(
+            $importLog->id,
+            Storage::disk('local')->path($path),
+            $duplicateStrategy
+        );
 
         return back()->with('success', 'Inventory import queued. It will process in the background.');
     }

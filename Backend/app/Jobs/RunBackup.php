@@ -8,6 +8,7 @@ use App\Models\BackupMonitoring;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Mail\Mailable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Artisan;
@@ -62,9 +63,9 @@ class RunBackup implements ShouldQueue
             report($e);
             $message = $e->getMessage();
 
-            if (stripos($message, 'mysqldump') !== false
+            if (stripos($message, 'pg_dump') !== false
                 && (stripos($message, 'not recognized') !== false || stripos($message, 'not found') !== false)) {
-                $message = 'MySQL client tools missing: install mysqldump and set DB_DUMP_BINARY_PATH to its bin folder, or add it to PATH.';
+                $message = 'PostgreSQL client tools missing: install pg_dump and set DB_DUMP_BINARY_PATH to its bin folder, or add it to PATH.';
             }
 
             $monitor->update([
@@ -81,7 +82,7 @@ class RunBackup implements ShouldQueue
      * A mail outage must never change the outcome of a backup that already
      * finished (or replace its failure message).
      */
-    private function notify(\Illuminate\Mail\Mailable $mail): void
+    private function notify(Mailable $mail): void
     {
         $email = env('BACKUP_NOTIFICATION_EMAIL');
 

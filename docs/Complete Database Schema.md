@@ -1,12 +1,13 @@
 # Complete Database Schema
 
-**Engine:** MySQL 8.4 / MariaDB 10.4+ (UTF-8 `utf8mb4`, `utf8mb4_unicode_ci`)
+**Runtime engine:** Supabase PostgreSQL.
 
 **Source of truth:** the Laravel migrations in `Backend/database/migrations/`.
-Everything below was read from the live schema after `php artisan migrate`.
+The table inventory and row counts below are a historical MySQL snapshot; they
+have not been reconciled against the shared Supabase project.
 
-**Note:** Supabase, PostgreSQL, PL/pgSQL and the separate `mobile-service` have
-all been removed. The Flutter app is served by the Laravel REST API.
+Laravel and the Flutter app now use the same Supabase project. The native app
+uses Supabase Auth and restricted RPCs directly; it does not call Laravel.
 
 Generated tables: 38
 
@@ -691,6 +692,6 @@ Foreign keys:
 - `inventories.item_code` and `inventories.qr_token` are unique.
 - Soft deletes (`deleted_at`) on `inventories`, `borrow_requests`, `bookings`
   and `inventory_categories`.
-- The audit chain is serialised with a MySQL named lock (`get_lock`) so
+- The audit chain is serialized with a PostgreSQL advisory lock so
   checksums cannot fork under concurrent writes.
 - `mobile_*` tables hold idempotency keys and dashboard dismissals for the app.

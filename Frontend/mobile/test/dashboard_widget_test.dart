@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:rgv_employee_app/core/network/supabase_mobile_client.dart';
 import 'package:rgv_employee_app/core/theme/app_theme.dart';
 import 'package:rgv_employee_app/features/auth/data/auth_repository.dart';
 import 'package:rgv_employee_app/features/auth/models/user.dart';
@@ -10,12 +11,12 @@ import 'package:rgv_employee_app/features/auth/providers/auth_provider.dart';
 import 'package:rgv_employee_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:rgv_employee_app/features/dashboard/models/dashboard_data.dart';
 import 'package:rgv_employee_app/features/dashboard/screens/dashboard_screen.dart';
-import 'support/fake_mobile_api.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 /// Returns an already verified session without touching the network, so the
 /// dashboard can be rendered in a widget test.
 class _StubAuthRepository extends AuthRepository {
-  _StubAuthRepository() : super(FakeMobileApi());
+  _StubAuthRepository(super.supabase, super.api);
 
   @override
   Future<LoginResult> login(String email, String password) async =>
@@ -25,7 +26,8 @@ class _StubAuthRepository extends AuthRepository {
 }
 
 class _StubDashboardRepository extends DashboardRepository {
-  _StubDashboardRepository(this.data) : super(FakeMobileApi());
+  _StubDashboardRepository(this.data, SupabaseClient supabase)
+    : super(SupabaseMobileClient(supabase: supabase));
 
   DashboardData data;
   final List<int> dismissedRequestIds = [];
@@ -53,7 +55,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final auth = AuthProvider(repository: _StubAuthRepository());
+    final supabase = SupabaseClient(
+      'https://example.supabase.co',
+      'test-publishable-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final api = SupabaseMobileClient(supabase: supabase);
+
+    final auth = AuthProvider(repository: _StubAuthRepository(supabase, api));
     await auth.login('employee@rgv.test', 'Secret123');
     expect(auth.status, AuthStatus.authenticated);
 
@@ -77,7 +86,7 @@ void main() {
         ),
       ],
     );
-    final dashboardRepository = _StubDashboardRepository(data);
+    final dashboardRepository = _StubDashboardRepository(data, supabase);
 
     await tester.pumpWidget(
       MultiProvider(

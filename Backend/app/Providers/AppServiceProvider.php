@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Database\PostgresConnection;
+use App\Database\PostgresConnector;
 use App\Models\Booking;
 use App\Models\BorrowRequest;
 use App\Models\Inventory;
@@ -13,9 +15,11 @@ use App\Observers\BookingObserver;
 use App\Observers\BorrowRequestObserver;
 use App\Observers\InventoryObserver;
 use App\Services\AuditLogger;
+use App\Services\SupabaseAuthAdminService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -25,11 +29,46 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        if ($this->app->environment('testing')) {
+            config([
+                'database.connections.sqlite' => [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                    'prefix' => '',
+                    'foreign_key_constraints' => true,
+                ],
+            ]);
+
+            return;
+        }
+
+        config([
+            'database.default' => 'pgsql',
+            'database.connections' => [
+                'pgsql' => config('database.connections.pgsql'),
+            ],
+        ]);
+
+        $this->app->bind('db.connector.pgsql', PostgresConnector::class);
+        Connection::resolverFor(
+            'pgsql',
+            fn ($connection, $database, $prefix, $config) => new PostgresConnection(
+                $connection,
+                $database,
+                $prefix,
+                $config,
+            ),
+        );
     }
 
-    public function boot(): void
+    public function boot(SupabaseAuthAdminService $supabaseAuthAdmin): void
     {
+        if (! $this->app->environment('testing')) {
+            $supabaseAuthAdmin->assertDatabaseProjectMatchesAuthProject(
+                (string) config('services.supabase.url')
+            );
+        }
+
         Password::defaults(function () {
             return Password::min((int) env('PASSWORD_MIN_LENGTH', 8))
                 ->letters()

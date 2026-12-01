@@ -428,8 +428,7 @@ class AnswerComposer
         }
 
         $lines = ['**'.$heading.' ('.(int) $result['total'].' found)**'];
-        $lines[] = '• Total quantity: '.(int) $result['total_quantity']
-            .' · Total value: ₱'.number_format((float) $result['total_value'], 2);
+        $lines[] = '• Total quantity: '.(int) $result['total_quantity'];
 
         if ($result['total'] === 0) {
             $lines[] = '• No inventory records match that request.';

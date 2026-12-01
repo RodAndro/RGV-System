@@ -194,43 +194,55 @@
 
                         <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
-                        <div x-show="showImportModal" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100" x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" class="inline-block align-bottom bg-white dark:bg-gray-900 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+                        <div x-show="showImportModal" x-transition:enter="ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100" x-transition:leave="ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100" x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95" class="inline-block align-bottom bg-white dark:bg-gray-900 rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-2xl sm:w-full">
                             <div class="bg-white dark:bg-gray-900 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                                 <div class="sm:flex sm:items-start">
                                     <div class="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-[#eff6ff] dark:bg-blue-900/30 sm:mx-0 sm:h-10 sm:w-10">
                                         <i class="fas fa-file-import text-[#2563eb]"></i>
                                     </div>
-                                    <div class="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                                    <div class="mt-3 w-full text-left sm:mt-0 sm:ml-4">
                                         <h3 class="text-lg leading-6 font-semibold text-gray-900 dark:text-gray-100" id="import-modal-title">Import Inventory Items</h3>
-                                        <div class="mt-4">
+                                        <div class="mt-5">
                                             <form method="POST" action="{{ route('admin.inventories.import') }}" enctype="multipart/form-data">
                                                 @csrf
                                                 <div class="space-y-4">
                                                     <div>
-                                                        <label for="import-file" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Upload CSV or XLSX File</label>
-                                                        <input type="file" name="file" id="import-file" accept=".csv,.xlsx,.xls" required class="block w-full text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-[#eff6ff] dark:file:bg-gray-800 file:text-[#2563eb] dark:file:text-blue-400 hover:file:bg-[#dbeafe] dark:hover:file:bg-gray-700">
-                                                        <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Accepted formats: CSV, XLSX, XLS. Max size: 50MB.</p>
+                                                        <label for="import-file" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Upload Excel File</label>
+                                                        <input type="file" name="file" id="import-file" accept=".xlsx,.xls" required aria-describedby="import-file-help" class="block w-full rounded-lg border border-gray-200 bg-white p-2 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#eff6ff] file:px-3 file:py-2 file:text-sm file:font-semibold file:text-[#2563eb] dark:file:bg-gray-700 dark:file:text-blue-400 hover:file:bg-[#dbeafe] dark:hover:file:bg-gray-600">
+                                                        <p id="import-file-help" class="mt-2 text-xs text-gray-500 dark:text-gray-400">Accepted formats: XLSX and XLS. Maximum file size: 50 MB.</p>
                                                     </div>
                                                     <div>
                                                         <label for="duplicate_strategy" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Duplicate Handling</label>
-                                                        <select name="duplicate_strategy" id="duplicate_strategy" class="w-full px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] bg-gray-50 dark:bg-gray-800 dark:text-gray-100 text-sm">
+                                                        <select name="duplicate_strategy" id="duplicate_strategy" class="w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm text-gray-700 focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
                                                             <option value="skip">Skip duplicates (keep existing)</option>
                                                             <option value="update">Update existing items</option>
                                                         </select>
                                                     </div>
-                                                    <div class="bg-[#eff6ff] dark:bg-blue-900/20 rounded-lg p-3 text-sm text-gray-600 dark:text-gray-400">
-                                                        <p class="font-medium text-[#1e40af] dark:text-blue-400 mb-1"><i class="fas fa-info-circle mr-1"></i>Template</p>
-                                                        <p class="mb-2">Download the import template for the correct column format.</p>
-                                                        <a href="{{ route('admin.inventories.import-template') }}" class="inline-flex items-center text-[#2563eb] font-medium hover:text-[#1d4ed8]">
-                                                            <i class="fas fa-download mr-1"></i>Download Template (CSV)
-                                                        </a>
+                                                    <div class="rounded-xl border border-blue-100 bg-[#eff6ff] p-4 dark:border-blue-900/50 dark:bg-blue-900/20">
+                                                        <div class="flex items-start gap-2">
+                                                            <i class="fas fa-info-circle mt-0.5 text-[#2563eb] dark:text-blue-400" aria-hidden="true"></i>
+                                                            <div class="min-w-0">
+                                                                <p class="font-semibold text-[#1e40af] dark:text-blue-300">Template</p>
+                                                                <div class="mt-2 space-y-1 text-sm leading-5 text-gray-600 dark:text-gray-300">
+                                                                    <p><span class="font-medium">Required:</span> Item Code, Name, Category, and Quantity. Unit cost is optional.</p>
+                                                                    <p>The Excel template includes dropdowns for Category, Status, and Condition, plus whole-number validation for Quantity.</p>
+                                                                    <p>Actions are managed in the application and are not an import field.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <div class="mt-4 flex flex-col gap-2 sm:flex-row">
+                                                            <a href="{{ route('admin.inventories.import-template', ['format' => 'xlsx']) }}" class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#2563eb] bg-white px-3 py-2 text-sm font-medium text-[#2563eb] transition-colors hover:bg-blue-50 dark:border-blue-400 dark:bg-gray-900 dark:text-blue-300 dark:hover:bg-gray-800">
+                                                                <i class="fas fa-download" aria-hidden="true"></i>
+                                                                <span>Download Excel Template</span>
+                                                            </a>
+                                                        </div>
                                                     </div>
                                                 </div>
-                                                <div class="mt-5 sm:mt-4 flex gap-3 justify-end">
-                                                    <button type="button" @click="showImportModal = false" class="px-4 py-2 border border-gray-200 dark:border-gray-600 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                                                <div class="mt-6 flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end dark:border-gray-700">
+                                                    <button type="button" @click="showImportModal = false" class="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-800">
                                                         Cancel
                                                     </button>
-                                                    <button type="submit" class="btn-mantis px-6 text-sm">
+                                                    <button type="submit" class="btn-mantis rounded-lg px-6 py-2 text-sm">
                                                         <i class="fas fa-upload mr-2"></i>Queue Import
                                                     </button>
                                                 </div>

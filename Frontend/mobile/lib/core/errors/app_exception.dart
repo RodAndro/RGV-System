@@ -1,5 +1,5 @@
 /// A user-facing application error with an optional HTTP status and
-/// per-field validation errors returned by the API.
+/// per-field validation errors returned by Supabase RPCs.
 class AppException implements Exception {
   const AppException(
     this.message, {

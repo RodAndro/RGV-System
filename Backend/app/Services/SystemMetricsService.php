@@ -76,12 +76,9 @@ class SystemMetricsService
                 return file_exists($path) ? round(filesize($path) / 1024 / 1024, 1) : null;
             }
 
-            if ($driver === 'mysql') {
-                $dbName = config("database.connections.{$connection}.database");
+            if ($driver === 'pgsql') {
                 $result = DB::select(
-                    'SELECT SUM(data_length + index_length) / 1024 / 1024 AS size_mb
-                     FROM information_schema.tables
-                     WHERE table_schema = ?', [$dbName]
+                    'SELECT pg_database_size(current_database()) / 1024 / 1024 AS size_mb'
                 );
 
                 return round($result[0]->size_mb ?? 0, 1);

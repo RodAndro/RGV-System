@@ -1,9 +1,8 @@
-import 'dart:async';
-
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import '../../../core/errors/app_exception.dart';
-import '../../../core/network/mobile_api_client.dart';
+import '../../../core/errors/supabase_call.dart';
+import '../../../core/network/supabase_mobile_client.dart';
 import '../models/user.dart';
 
 sealed class LoginResult {
@@ -16,146 +15,146 @@ class LoginSuccess extends LoginResult {
   final User user;
 }
 
-/// The account has MFA enabled; the server issued a short-lived token that is
-/// only good for `POST /auth/mfa/verify`.
 class LoginMfaRequired extends LoginResult {
-  const LoginMfaRequired({required this.mfaToken});
-
-  final String mfaToken;
+  const LoginMfaRequired({required this.factorId});
+  final String factorId;
 }
 
-/// Authentication against the Laravel API.
+class LoginMfaSetupRequired extends LoginResult {
+  const LoginMfaSetupRequired({required this.factorId, required this.secret});
+  final String factorId;
+  final String secret;
+}
+
+/// Authentication is deliberately online-only.
 ///
-/// The admin creates the employee in the staff portal; that employee signs in
-/// here with the same email and password. Laravel is the single source of
-/// identity: it verifies the password, checks the account is active and holds
-/// the employee role, then issues a Sanctum bearer token.
+/// Supabase Auth establishes the session; restricted database functions then
+/// verify that the signed-in identity belongs to an active employee.
 class AuthRepository {
-  AuthRepository(this._api);
+  AuthRepository(this._supabase, this._api);
 
-  final MobileApiClient _api;
+  final SupabaseClient _supabase;
+  final SupabaseMobileClient _api;
 
-  static const _tokenKey = 'rgv.api_token';
-
-  /// Restores a stored token so the app can start without a network round trip.
-  Future<bool> restoreToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    final stored = prefs.getString(_tokenKey);
-
-    if (stored == null || stored.isEmpty) return false;
-
-    _api.setToken(stored);
-    return true;
-  }
+  Future<bool> get hasSession async => _supabase.auth.currentSession != null;
 
   Future<LoginResult> login(String email, String password) async {
-    final response = await _api.post(
-      'auth/login',
-      authenticate: false,
-      body: {'email': email.trim().toLowerCase(), 'password': password},
-    );
+    final normalized = email.trim().toLowerCase();
 
-    if (response['mfa_required'] == true) {
-      final mfaToken = response['mfa_token']?.toString();
-
-      if (mfaToken == null || mfaToken.isEmpty) {
-        throw const AppException(
-          'The server did not return a verification token. Please try again.',
-        );
-      }
-
-      // The MFA-scoped token is only valid for the verify call.
-      _api.setToken(mfaToken);
-      return LoginMfaRequired(mfaToken: mfaToken);
+    try {
+      await supabaseCall(
+        () => _supabase.auth.signInWithPassword(
+          email: normalized,
+          password: password,
+        ),
+      );
+      final user = await me();
+      final result = await _resultFor(user);
+      return result;
+    } on AppException {
+      await _clearSupabaseSession();
+      rethrow;
     }
-
-    return LoginSuccess(user: await _acceptToken(response));
   }
 
-  /// Completes an MFA challenge. `code` is a 6-digit TOTP code or a recovery
-  /// code in 8-8 hex format.
-  Future<LoginSuccess> verifyMfa(String code) async {
-    final response = await _api.post(
-      'auth/mfa/verify',
-      body: {'code': code.trim()},
-    );
+  /// Verifies the persisted Supabase Auth session against the employee profile.
+  Future<LoginSuccess> restore() async {
+    if (_supabase.auth.currentSession == null) {
+      throw const AppException('Unauthenticated.', statusCode: 401);
+    }
+    try {
+      return LoginSuccess(user: await me());
+    } on AppException catch (error) {
+      if (error.isUnauthenticated || error.statusCode == 403) {
+        await _clearSupabaseSession();
+      }
+      rethrow;
+    }
+  }
 
-    return LoginSuccess(user: await _acceptToken(response));
+  Future<LoginSuccess> verifyMfa(String factorId, String code) async {
+    return supabaseCall(() async {
+      final challenge = await _supabase.auth.mfa.challenge(factorId: factorId);
+      await _supabase.auth.mfa.verify(
+        factorId: factorId,
+        challengeId: challenge.id,
+        code: code,
+      );
+      final user = await me();
+      return LoginSuccess(user: user);
+    });
   }
 
   Future<void> logout() async {
-    try {
-      await _api.post('auth/logout');
-    } finally {
-      await _clearToken();
-    }
+    await supabaseCall(() => _supabase.auth.signOut(scope: SignOutScope.local));
   }
 
   Future<User> me() async {
     final response = await _api.get('me');
-    return _userFrom(response);
+    final user = User.fromJson(
+      Map<String, dynamic>.from(response['user'] as Map),
+    );
+    return user;
   }
 
   Future<User> updateName(String name) async {
     final response = await _api.patch('profile', body: {'name': name});
-    return _userFrom(response);
+    return User.fromJson(Map<String, dynamic>.from(response['user'] as Map));
   }
 
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-  }) async {
-    await _api.put(
-      'password',
-      body: {
-        'current_password': currentPassword,
-        'new_password': newPassword,
-        'new_password_confirmation': newPassword,
-      },
+  Future<User> updateProfile({required String name, String? phone}) async {
+    final response = await _api.patch(
+      'profile',
+      body: {'name': name, 'phone': phone},
+    );
+    return User.fromJson(Map<String, dynamic>.from(response['user'] as Map));
+  }
+
+  Future<void> changePassword({required String newPassword}) async {
+    await supabaseCall(
+      () => _supabase.auth.updateUser(UserAttributes(password: newPassword)),
     );
   }
 
-  Future<void> _clearToken() async {
-    _api.setToken(null);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
+  Future<void> _clearSupabaseSession() async {
+    try {
+      await _supabase.auth.signOut(scope: SignOutScope.local);
+    } on AuthException catch (error) {
+      if (!error.message.contains('SocketException') &&
+          !error.message.contains('ClientException')) {
+        rethrow;
+      }
+    }
   }
 
-  /// Persists the bearer token and returns the signed-in profile.
-  Future<User> _acceptToken(Map<String, dynamic> response) async {
-    final token = response['token']?.toString();
-
-    if (token == null || token.isEmpty) {
-      throw const AppException('The server did not return a sign-in token.');
+  Future<LoginResult> _resultFor(User user) async {
+    final assurance = _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (user.mfaEnabled ||
+        assurance.nextLevel == AuthenticatorAssuranceLevels.aal2) {
+      final factors = await supabaseCall(
+        () => _supabase.auth.mfa.listFactors(),
+      );
+      if (factors.totp.isEmpty) {
+        if (!user.mfaEnabled) {
+          throw const AppException(
+            'No verified Supabase authenticator is available.',
+          );
+        }
+        final enrollment = await supabaseCall(
+          () => _supabase.auth.mfa.enroll(
+            factorType: FactorType.totp,
+            friendlyName: 'RGV Employee App',
+          ),
+        );
+        return LoginMfaSetupRequired(
+          factorId: enrollment.id,
+          secret: enrollment.totp!.secret,
+        );
+      }
+      if (assurance.currentLevel != AuthenticatorAssuranceLevels.aal2) {
+        return LoginMfaRequired(factorId: factors.totp.first.id);
+      }
     }
-
-    _api.setToken(token);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token);
-
-    final userJson = response['user'];
-
-    if (userJson is Map) {
-      return User.fromJson(Map<String, dynamic>.from(userJson));
-    }
-
-    // Some flows return only the token; fetch the profile.
-    return me();
-  }
-
-  User _userFrom(Map<String, dynamic> response) {
-    final user = response['user'];
-
-    if (user is Map) {
-      return User.fromJson(Map<String, dynamic>.from(user));
-    }
-
-    // /me returns {user: {...}}
-    if (response.containsKey('id')) {
-      return User.fromJson(response);
-    }
-
-    throw const AppException('The server returned an unexpected profile.');
+    return LoginSuccess(user: user);
   }
 }

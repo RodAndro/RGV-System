@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import '../../../core/network/mobile_api_client.dart';
+import '../../../core/network/supabase_mobile_client.dart';
 import '../models/inventory_item.dart';
 
 class InventoryRepository {
   InventoryRepository(this._api);
 
-  final MobileApiClient _api;
+  final SupabaseMobileClient _api;
 
   Future<InventoryItem> lookup(String code) async {
     final result = await _api.get('inventory/lookup', query: {'code': code});

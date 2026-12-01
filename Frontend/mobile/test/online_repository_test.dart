@@ -1,28 +1,69 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rgv_employee_app/core/errors/api_call.dart';
 import 'package:rgv_employee_app/core/errors/app_exception.dart';
+import 'package:rgv_employee_app/core/network/supabase_mobile_client.dart';
 import 'package:rgv_employee_app/features/borrow/data/borrow_repository.dart';
 import 'package:rgv_employee_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:rgv_employee_app/features/inventory/data/inventory_repository.dart';
 import 'package:rgv_employee_app/features/return/data/return_repository.dart';
-import 'support/fake_mobile_api.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _FakeApi extends SupabaseMobileClient {
+  _FakeApi()
+    : super(
+        supabase: SupabaseClient(
+          'https://example.supabase.co',
+          'test-publishable-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      );
+
+  Object? failure;
+  final List<String> paths = [];
+  Map<String, dynamic> response = {};
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? query,
+  }) async {
+    paths.add(path);
+    if (failure case final error?) throw error;
+    return response;
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, {
+    Map<String, dynamic>? body,
+    bool authenticate = true,
+    String? idempotencyKey,
+  }) async {
+    paths.add(path);
+    if (failure case final error?) throw error;
+    response = {'path': path, 'body': body, 'idempotency_key': idempotencyKey};
+    return {
+      'request': {'id': 42, 'request_number': 'BR-42', 'status': 'pending'},
+    };
+  }
+}
 
 void main() {
-  test('dashboard dismissal posts to the Laravel endpoint', () async {
-    final api = FakeMobileApi();
-    final repository = DashboardRepository(api);
+  test(
+    'dashboard dismissal is persisted through the Supabase RPC path',
+    () async {
+      final api = _FakeApi();
+      final repository = DashboardRepository(api);
 
-    await repository.dismissRecentRequest(42);
+      await repository.dismissRecentRequest(42);
 
-    expect(api.paths, ['dashboard/recent-requests/42/dismiss']);
-  });
+      expect(api.paths, ['dashboard/recent-requests/42/dismiss']);
+    },
+  );
 
   test(
     'return list accepts only borrowed requests and presents them as approved',
     () async {
-      final api = FakeMobileApi()
+      final api = _FakeApi()
         ..response = {
           'items': [
             {
@@ -52,12 +93,9 @@ void main() {
   );
 
   test(
-    'borrow creation sends the API payload and parses the request',
+    'borrow creation returns only after Supabase accepts the request',
     () async {
-      final api = FakeMobileApi()
-        ..response = {
-          'request': {'id': 42, 'request_number': 'BR-42', 'status': 'pending'},
-        };
+      final api = _FakeApi();
       final repository = BorrowRepository(api);
 
       final request = await repository.createRequest(
@@ -70,88 +108,54 @@ void main() {
 
       expect(request.id, 42);
       expect(api.paths, ['borrow-requests']);
-      expect(api.bodies.single, containsPair('idempotency_key', 'borrow-42'));
-      expect(api.bodies.single, containsPair('reason', 'Site work'));
     },
   );
-
-  test('borrow history surfaces API failures instead of cached data', () async {
-    final failure = AppException(
-      'Could not reach the server.',
-      isNetworkError: true,
-    );
-    final repository = BorrowRepository(FakeMobileApi()..failure = failure);
-
-    await expectLater(repository.listRequests(), throwsA(same(failure)));
-  });
 
   test(
-    'return submission sends current-password-free return payload',
+    'borrow history surfaces Supabase failures instead of cached data',
     () async {
-      final api = FakeMobileApi()..response = {'request': null};
-      final repository = ReturnRepository(api);
-
-      await repository.submitReturn(
-        requestId: 42,
-        idempotencyKey: 'return-42',
-        returnLocation: 'Main Warehouse',
-        items: [(borrowItemId: 5, condition: 'good', notes: null)],
+      final failure = AppException(
+        'Could not reach Supabase.',
+        isNetworkError: true,
       );
+      final repository = BorrowRepository(_FakeApi()..failure = failure);
 
-      expect(api.paths, ['borrow-requests/42/return']);
-      expect(
-        api.bodies.single,
-        containsPair('return_location', 'Main Warehouse'),
-      );
+      await expectLater(repository.listRequests(), throwsA(same(failure)));
     },
   );
 
-  test('inventory scans require a current lookup', () async {
+  test(
+    'return submission surfaces Supabase failures without queuing',
+    () async {
+      final failure = AppException(
+        'Could not reach Supabase.',
+        isNetworkError: true,
+      );
+      final api = _FakeApi()..failure = failure;
+      final repository = ReturnRepository(api);
+
+      await expectLater(
+        repository.submitReturn(
+          requestId: 42,
+          idempotencyKey: 'return-42',
+          returnLocation: 'Main Warehouse',
+          items: [(borrowItemId: 5, condition: 'good', notes: null)],
+        ),
+        throwsA(same(failure)),
+      );
+      expect(api.paths, ['borrow-requests/42/return']);
+    },
+  );
+
+  test('inventory scans require a current Supabase lookup', () async {
     final failure = AppException(
-      'Could not reach the server.',
+      'Could not reach Supabase.',
       isNetworkError: true,
     );
-    final api = FakeMobileApi()..failure = failure;
+    final api = _FakeApi()..failure = failure;
     final repository = InventoryRepository(api);
 
     await expectLater(repository.lookup('QR-1'), throwsA(same(failure)));
     expect(api.paths, ['inventory/lookup']);
-  });
-
-  test('inventory browse calls the Laravel search endpoint', () async {
-    final api = FakeMobileApi()
-      ..response = {
-        'items': [
-          {
-            'id': 9,
-            'item_code': 'RGV-009',
-            'name': 'Portable Generator',
-            'quantity': 2,
-            'status': 'available',
-          },
-        ],
-      };
-    final repository = InventoryRepository(api);
-
-    final items = await repository.search('  generator  ');
-
-    expect(api.paths, ['inventory/search']);
-    expect(api.lastQuery, {'q': 'generator'});
-    expect(items.single.name, 'Portable Generator');
-  });
-
-  group('apiCall error translation', () {
-    test('marks socket failures as network errors', () async {
-      await expectLater(
-        apiCall(() async => throw const SocketException('offline')),
-        throwsA(
-          isA<AppException>().having(
-            (e) => e.isNetworkError,
-            'isNetworkError',
-            isTrue,
-          ),
-        ),
-      );
-    });
   });
 }

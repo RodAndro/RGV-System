@@ -47,7 +47,7 @@ The application roles seeded in `database/seeders/RoleAndPermissionSeeder.php` a
 | Audit history | None | View/export/clear audit logs | No route found |
 | Backup/restore | None | Run/export/import/verify/download backups and update backup settings | No route found |
 | System settings/operations | None | Settings, trash restore/permanent delete, system-health page, import/export | Own account settings only |
-| Mobile API | None | Not a mobile business client role; administrator mobile login is rejected in service code | Active employee plus authenticated token/session; own data only |
+| Mobile access | None | No mobile business access; administrator identities are rejected by employee RPCs | Active Supabase Auth identity linked to an employee; own data only |
 
 ### 2.1 Enforced access boundaries
 
@@ -55,9 +55,9 @@ The application roles seeded in `database/seeders/RoleAndPermissionSeeder.php` a
 |---|---|
 | Admin web routes | `auth` + `admin` middleware. `IsAdmin` checks the `admin` role and returns 403 otherwise. |
 | Employee web routes | `auth` + `employee` + `mfa` middleware. `IsEmployee` checks the employee role. `RequireMfa` blocks employee routes when MFA is enabled but not verified in the session. |
-| Laravel employee REST routes | Sanctum authentication, active employee check, `employee` token ability, and throttling. Controllers/services perform ownership and state checks for relevant operations. |
-| Direct Flutter/the API path | Laravel authentication session plus restricted RPCs. SQL resolves the linked active employee and role and checks MFA assurance for protected operations. Realtime read access to borrow requests is filtered to the authenticated employee. |
-| Flutter mobile app | Sanctum token lookup and ability check, active-employee and employee-role checks, record ownership, input validation, and rate limits. |
+| Legacy Laravel employee REST routes | Sanctum authentication, active employee check, `employee` token ability, and throttling. These routes remain available to API clients but are not used by Flutter. |
+| Direct Flutter/Supabase path | Supabase Auth plus restricted RPCs. SQL resolves the linked active employee and role and checks MFA assurance for protected operations. Realtime read access to borrow requests is filtered to the authenticated employee. |
+| Flutter mobile app | Supabase Auth, restricted employee RPCs, active-employee and role checks, record ownership, input validation, and database rate limits. |
 | Public routes | Public booking, tracking, and inventory QR handlers are outside the authenticated admin/employee groups. The particular data returned is determined by their controller implementations. |
 
 ### 2.2 Seeded permission names
@@ -118,16 +118,17 @@ The seeder grants all these permissions to `admin`; `employee` receives `view bo
 
 | Screen/workflow | Verified source behavior | Evidence |
 |---|---|---|
-| Startup/login | Initializes the API, validates HTTPS project URL, signs in with Laravel authentication, restores session. | `mobile/lib/main.dart`, `core/config/app_config.dart`, `features/auth/`. |
-| MFA | Uses Laravel authentication TOTP factor challenge/verification and shows setup/verification screens as required. | `AuthRepository`, `mfa_screen.dart`. |
+| Startup/login | Initializes Supabase, validates the HTTPS project URL, signs in with Supabase Auth, and restores the session. | `mobile/lib/main.dart`, `core/config/app_config.dart`, `features/auth/`. |
+| MFA | Uses Supabase Auth factor challenge/verification and shows setup/verification screens as required. | `AuthRepository`, `mfa_screen.dart`. |
 | Dashboard | Reads employee summary/recent requests and can dismiss a recent request through an RPC. | `DashboardRepository`, `dashboard_screen.dart`; `mobile_backend.sql`. |
-| Inventory search/QR | Searches and looks up inventory through RPCs; normalizes plain code, JSON payload, or QR URL. | `InventoryRepository`, `qr_scan_screen.dart`, `mobile_api_client.dart`. |
+| Inventory search/QR | Searches and looks up inventory through RPCs; normalizes plain code, JSON payload, or QR URL. | `InventoryRepository`, `qr_scan_screen.dart`, `supabase_mobile_client.dart`. |
 | Borrow | Creates an idempotent borrow request, displays history, cancels eligible own request, and subscribes to request changes. | `BorrowRepository`, borrow screens, `mobile_backend.sql`. |
 | Return | Lists returnable items, submits location/condition/damage notes with an idempotency key, refreshes through Realtime. | `ReturnRepository`, `return_screen.dart`, SQL RPC. |
-| Account | Updates employee name and password using current app integrations. | `AuthRepository`, account screens. |
-| Online/error behavior | Business data is not cached or queued as saved; API failures surface as app errors. | `mobile/README.md`, shared async/error widgets, tests. |
+| Account | Updates employee profile and password through Supabase. | `AuthRepository`, account screens, `mobile_backend.sql`. |
+| Online/error behavior | Business data is not cached or queued as saved; Supabase failures surface as app errors. | `mobile/README.md`, shared async/error widgets, tests. |
 
-The mobile app calls the Laravel REST API only. The UI was not run on a physical device for this document.
+The Flutter app connects directly to Supabase and does not call Laravel. The UI
+was not run on a physical device for this document.
 
 ### 3.5 JSON APIs and database RPCs
 
@@ -135,13 +136,14 @@ The mobile app calls the Laravel REST API only. The UI was not run on a physical
 
 - `GET /api/health` and `GET /api/docs`.
 - Public `GET /api/inventories`.
-- A Sanctum mobile REST set under `/api/v1/mobile`: login, MFA verification, logout, profile, dashboard, inventory search/lookup, borrow request list/create/detail/returnable/cancel/return, profile update, and password change.
+- A legacy Sanctum mobile REST set under `/api/v1/mobile` remains in the Laravel
+  routes, but the Flutter application does not use it.
 
 The Laravel OpenAPI file is `docs/openapi.yaml`. It is the contract for the Laravel REST API; maintainers should compare it to current route definitions before relying on endpoint parity.
 
-**Mobile endpoints** used by the Flutter app are listed in [mobile-api-boundary.md](mobile-api-boundary.md). Sign-in, MFA verification, sign-out and password changes all go through the Laravel API.
+**Mobile Supabase interface** is documented in [mobile-api-boundary.md](mobile-api-boundary.md) and implemented by `Backend/database/supabase/mobile_backend.sql`.
 
-There is no separate mobile service; the Flutter app is served by Laravel.
+The Flutter app is a separate native client and can run while Laravel is offline.
 
 ## 4. Data lifecycle and integration notes
 
@@ -150,14 +152,15 @@ There is no separate mobile service; the Flutter app is served by Laravel.
 - Notification and audit records are generated for selected business events.
 - Export jobs and import/export log tables record processing status and file metadata.
 - The direct Flutter functions use `SECURITY DEFINER` RPCs that authenticate the caller's linked active employee, enforce ownership and state, and persist idempotency data for mobile writes.
-- All mobile workflows are implemented once, in Laravel.
+- Laravel web workflows and mobile RPC workflows read and write the shared
+  Supabase PostgreSQL data; mobile writes use restricted, transactional RPCs.
 - Deterministic chatbot record answers read users, bookings, borrow requests, borrow items and scheduled tasks on the server and never pass through the model. Open-ended model questions receive aggregates plus non-personal reference/status/date fields only. Interaction telemetry stores a hash/reference rather than raw user question text.
 
 Database table/column/key details are in [Complete Database Schema](Complete%20Database%20Schema.md).
 
 ## 5. Error and empty-state evidence
 
-Laravel routes and controllers use framework validation, domain exceptions, JSON error responses, and Blade views. The Flutter project has shared asynchronous/loading/error-state widgets and maps API failures to app exceptions with per-field detail. The repository tests exercise selected failure cases (invalid login, inactive/admin mobile accounts, unavailable inventory, required return location, duplicate/idempotent requests, and offline model behavior); they do not prove uniform error shapes across every route.
+Laravel routes and controllers use framework validation, domain exceptions, JSON error responses, and Blade views. The Flutter project has shared asynchronous/loading/error-state widgets and maps Supabase failures to app exceptions. The repository tests exercise selected failure cases (invalid login, inactive/admin mobile accounts, unavailable inventory, required return location, duplicate/idempotent requests, and offline behavior); they do not prove uniform error shapes across every route.
 
 ## 6. Tests and verification
 
@@ -165,18 +168,20 @@ The following commands were run for this snapshot:
 
 | Test/check | Result |
 |---|---|
-| `php artisan test` | 148 passed, 689 assertions; in-memory SQLite. |
-| `cd mobile; flutter test` | 32 passed. |
-| `cd mobile; flutter analyze` | No issues found. |
+| `php artisan test` | 282 passed, 1420 assertions; in-memory SQLite. |
+| `cd mobile; flutter test` | 33 passed. |
+| `cd mobile; flutter analyze` | No issues found; debug APK builds successfully. |
 
-No public deployment check or production permission test was performed. Migrations and seeders were executed against MySQL.
+No public deployment check or production permission test was performed.
+Migrations and seeders are configured for Supabase PostgreSQL but have not yet
+been run against the shared project.
 
 ## 7. Source evidence index
 
 - Routes: `routes/web.php`, `routes/api.php`, `routes/auth.php`.
 - Middleware and role setup: `bootstrap/app.php`, `app/Http/Middleware/`, `database/seeders/RoleAndPermissionSeeder.php`.
 - UI: `resources/views/public/`, `resources/views/admin/`, `resources/views/employee/`, `resources/views/profile/`, `mobile/lib/features/`.
-- Domain and APIs: `app/Http/Controllers/`, `app/Services/BorrowService.php`, `mobile/lib/core/network/mobile_api_client.dart`, `bootstrap/app.php`.
+- Domain and APIs: `app/Http/Controllers/`, `app/Services/BorrowService.php`, `mobile/lib/core/network/supabase_mobile_client.dart`, `database/supabase/mobile_backend.sql`, `bootstrap/app.php`.
 - Tests: `tests/Feature/`, `tests/Unit/`, `mobile/test/`.
 
 Companion documents: [Complete System Documentation](Complete%20System%20Documentation.md) and [Complete Database Schema](Complete%20Database%20Schema.md).

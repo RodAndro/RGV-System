@@ -1,47 +1,37 @@
-import '../../../core/network/mobile_api_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/network/supabase_mobile_client.dart';
+import '../../borrow/models/borrow_request.dart';
 import '../models/returnable_item.dart';
 
-/// Returnable items and return submission against the Laravel API.
 class ReturnRepository {
   ReturnRepository(this._api);
 
-  final MobileApiClient _api;
+  final SupabaseMobileClient _api;
 
-  /// Refreshes returnable items on an interval instead of subscribing to
-  /// row changes, since Laravel exposes no websocket transport.
-  ApiPoller subscribeToRequestChanges({
+  RealtimeChannel subscribeToRequestChanges({
     required int employeeId,
     required void Function() onChange,
     required void Function(Object?) onError,
-    Duration interval = const Duration(seconds: 20),
-  }) {
-    return ApiPoller.periodic(
-      interval: interval,
-      onTick: () async {
-        try {
-          await returnableItems();
-          onChange();
-        } catch (error) {
-          onError(error);
-        }
-      },
-    );
-  }
+  }) => _api.subscribeToBorrowRequestChanges(
+    employeeId: employeeId,
+    channelName: 'return',
+    onChange: onChange,
+    onError: onError,
+  );
 
   Future<List<ReturnableItem>> returnableItems() async {
     final result = await _api.get('borrow-requests/returnable');
-
     final items = (result['items'] as List? ?? const [])
         .map(
           (item) =>
               ReturnableItem.fromJson(Map<String, dynamic>.from(item as Map)),
         )
         .toList();
-
     return items.where((item) => item.status == 'borrowed').toList();
   }
 
-  Future<Map<String, dynamic>> submitReturn({
+  Future<BorrowRequest> submitReturn({
     required int requestId,
     required String idempotencyKey,
     required String returnLocation,
@@ -49,6 +39,7 @@ class ReturnRepository {
   }) async {
     final result = await _api.post(
       'borrow-requests/$requestId/return',
+      idempotencyKey: idempotencyKey,
       body: {
         'idempotency_key': idempotencyKey,
         'return_location': returnLocation,
@@ -63,7 +54,8 @@ class ReturnRepository {
             .toList(),
       },
     );
-
-    return result;
+    return BorrowRequest.fromJson(
+      Map<String, dynamic>.from(result['request'] as Map),
+    );
   }
 }

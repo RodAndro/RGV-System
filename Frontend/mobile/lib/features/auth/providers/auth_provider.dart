@@ -6,7 +6,7 @@ import '../models/user.dart';
 
 enum AuthStatus { initializing, unauthenticated, mfaPending, authenticated }
 
-/// Owns the signed-in employee profile, the MFA handoff, and logout.
+/// Owns the signed-in employee profile, MFA handoff, and logout.
 class AuthProvider extends ChangeNotifier {
   AuthProvider({required this.repository});
 
@@ -18,49 +18,36 @@ class AuthProvider extends ChangeNotifier {
   User? _user;
   User? get user => _user;
 
-  /// Present only while an MFA challenge is pending.
-  String? _pendingMfaToken;
-  String? get logoutWarning => _logoutWarning;
+  String? _pendingMfaFactorId;
+  String? _mfaSetupSecret;
+  String? get mfaSetupSecret => _mfaSetupSecret;
   String? _logoutWarning;
-
-  /// The API rejected our token (expired or revoked elsewhere).
-  bool _sessionExpired = false;
-  bool get sessionExpired => _sessionExpired;
+  String? get logoutWarning => _logoutWarning;
 
   bool get isAuthenticated =>
       _status == AuthStatus.authenticated && _user != null;
 
-  /// Restores the stored token, then verifies it against the API.
-  ///
-  /// If the server cannot be reached the employee stays signed out and sees
-  /// the sign-in screen rather than a stale cached profile.
+  /// Restores a stored session only after Supabase confirms it. When the
+  /// backend is unreachable the employee sees the sign-in screen instead.
   Future<void> restoreSession() async {
     try {
-      final hasToken = await repository.restoreToken();
-
-      if (!hasToken) {
+      if (!await repository.hasSession) {
         _status = AuthStatus.unauthenticated;
         notifyListeners();
         return;
       }
-
-      _user = await repository.me();
-      _status = AuthStatus.authenticated;
+      _acceptLoginResult(await repository.restore());
     } on AppException catch (error) {
-      if (error.isNetworkError) {
-        _logoutWarning = error.userMessage;
-      }
+      if (error.isNetworkError) _logoutWarning = error.userMessage;
       _clearSession();
-    } finally {
-      notifyListeners();
     }
+    notifyListeners();
   }
 
   Future<void> login(String email, String password) async {
     _logoutWarning = null;
-    _sessionExpired = false;
-
     final result = await repository.login(email, password);
+
     _acceptLoginResult(result);
     notifyListeners();
   }
@@ -69,49 +56,43 @@ class AuthProvider extends ChangeNotifier {
     switch (result) {
       case LoginSuccess(:final user):
         _user = user;
-        _pendingMfaToken = null;
+        _pendingMfaFactorId = null;
+        _mfaSetupSecret = null;
         _status = AuthStatus.authenticated;
-      case LoginMfaRequired(:final mfaToken):
-        _pendingMfaToken = mfaToken;
+      case LoginMfaRequired(:final factorId):
+        _pendingMfaFactorId = factorId;
+        _mfaSetupSecret = null;
+        _status = AuthStatus.mfaPending;
+      case LoginMfaSetupRequired(:final factorId, :final secret):
+        _pendingMfaFactorId = factorId;
+        _mfaSetupSecret = secret;
         _status = AuthStatus.mfaPending;
     }
   }
 
   Future<void> verifyMfa(String code) async {
-    if (_pendingMfaToken == null) {
+    final factorId = _pendingMfaFactorId;
+    if (factorId == null) {
       throw const AppException(
-        'The verification challenge has expired. Sign in again.',
+        'The authentication challenge has expired. Sign in again.',
       );
     }
-
-    final result = await repository.verifyMfa(code);
-
+    final result = await repository.verifyMfa(factorId, code);
     _user = result.user;
-    _pendingMfaToken = null;
+    _pendingMfaFactorId = null;
+    _mfaSetupSecret = null;
     _status = AuthStatus.authenticated;
     notifyListeners();
   }
 
-  /// Called by [MobileApiClient] when the API rejects the stored token.
-  void handleUnauthenticated() {
-    if (_status == AuthStatus.authenticated) {
-      _sessionExpired = true;
-      _clearSession();
-      notifyListeners();
-    }
-  }
-
   Future<void> logout() async {
     _logoutWarning = null;
-
     try {
       await repository.logout();
     } on AppException catch (error) {
       if (error.isNetworkError || (error.statusCode ?? 0) >= 500) {
         _logoutWarning =
-            'You are signed out on this device, but the server could not '
-            'confirm token revocation. Connect to the internet and sign in '
-            'again to refresh your session.';
+            'You are signed out on this device, but Supabase could not confirm token revocation. Connect to the internet and sign in again to refresh your session.';
       }
     } finally {
       _clearSession();
@@ -124,18 +105,20 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Returns true when the backend confirmed the change immediately.
   Future<void> updateName(String name) async {
     _user = await repository.updateName(name);
     notifyListeners();
   }
 
-  void clearExpiredNotice() {
-    _sessionExpired = false;
+  Future<void> updateProfile({required String name, String? phone}) async {
+    _user = await repository.updateProfile(name: name, phone: phone);
     notifyListeners();
   }
 
   void _clearSession() {
-    _pendingMfaToken = null;
+    _pendingMfaFactorId = null;
+    _mfaSetupSecret = null;
     _user = null;
     _status = AuthStatus.unauthenticated;
   }

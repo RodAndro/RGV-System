@@ -29,7 +29,10 @@ class ProcessInventoryImport implements ShouldQueue
         $log->update(['status' => 'processing', 'started_at' => now()]);
 
         try {
-            Excel::import(new InventoryImport($log->id, $this->duplicateStrategy), $this->path);
+            Excel::import(
+                new InventoryImport($log->id, $this->duplicateStrategy),
+                $this->resolveImportPath()
+            );
             $log->refresh();
 
             if ($log->failed_rows > 0) {
@@ -50,5 +53,19 @@ class ProcessInventoryImport implements ShouldQueue
 
             throw $exception;
         }
+    }
+
+    private function resolveImportPath(): string
+    {
+        if (is_file($this->path)) {
+            return $this->path;
+        }
+
+        $localPath = Storage::disk('local')->path($this->path);
+        if (is_file($localPath)) {
+            return $localPath;
+        }
+
+        throw new \RuntimeException('The uploaded inventory file is missing from local storage.');
     }
 }

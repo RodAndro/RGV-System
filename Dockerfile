@@ -12,19 +12,19 @@ FROM php:8.3-apache
 WORKDIR /var/www/html
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        default-libmysqlclient-dev \
         libcurl4-openssl-dev \
         libfreetype6-dev \
         libicu-dev \
         libjpeg62-turbo-dev \
+        libpq-dev \
         libonig-dev \
         libpng-dev \
         libxml2-dev \
         libzip-dev \
-        default-mysql-client \
+        postgresql-client \
         unzip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" bcmath curl dom gd intl mbstring opcache pdo_mysql simplexml xml xmlreader xmlwriter zip \
+    && docker-php-ext-install -j"$(nproc)" bcmath curl dom gd intl mbstring opcache pdo_pgsql simplexml xml xmlreader xmlwriter zip \
     && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
     && sed -ri 's/Listen 80/Listen 8080/' /etc/apache2/ports.conf \
     && sed -ri 's/:80>/:8080>/' /etc/apache2/sites-available/000-default.conf \

@@ -1,8 +1,9 @@
 # Deployment, rollback, and database recovery
 
-The stack is defined by `compose.yaml`: `db` (MySQL 8.4), `app` (Laravel),
-`web` (React SPA on nginx), `caddy` (reverse proxy), `ollama`, and an optional
-`tunnel` (Cloudflare).
+The stack is defined by `compose.yaml`: `app` (Laravel), `web` (React SPA on
+nginx), `caddy` (reverse proxy), `ollama`, and an optional `tunnel`
+(Cloudflare). Supabase hosts the only application database; Compose does not
+start a local database.
 
 ## Initial deployment
 
@@ -12,13 +13,16 @@ The stack is defined by `compose.yaml`: `db` (MySQL 8.4), `app` (Laravel),
    (Compose reads this file for variable interpolation) and copy
    `Backend/.env.example` to `Backend/.env` for the application itself.
 
-3. In both files set a unique `APP_KEY`, `APP_ENV=production`,
-   `APP_DEBUG=false`, the production `APP_URL`/`APP_DOMAIN`, and the MySQL
-   connection values (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`,
-   `DB_PASSWORD`). Leave `DB_HOST` empty to use the bundled `db` container.
-   Keep real values out of version control.
+3. Set a unique `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, and the
+   production `APP_URL`/`APP_DOMAIN`. In `Backend/.env`, configure `SUPABASE_URL`,
+   `SUPABASE_PUBLISHABLE_KEY`, the server-only `SUPABASE_SECRET_KEY`, and the
+   matching PostgreSQL connection values (`DB_HOST`, `DB_PORT`, `DB_DATABASE`,
+   `DB_USERNAME`, `DB_PASSWORD`, `DB_SSLMODE`). Keep real values out of version
+   control. The URL and database credentials must identify the same Supabase
+   project.
 
-4. Start the stack and prepare the database:
+4. Verify the Supabase credentials and project identity before applying
+   migrations. Then start the app and prepare the shared database:
 
    ```bash
    docker compose up -d --build
@@ -42,19 +46,18 @@ commit.
    `http://localhost/app/` (web client). For a real hostname, point DNS at the
    server; Caddy obtains a certificate automatically.
 
-Only Caddy publishes ports (80/443). MySQL and Ollama are reachable only
-inside the Compose network.
+Only Caddy publishes ports (80/443). The application database is managed by
+Supabase; Ollama is reachable only inside the Compose network.
 
 ## Environment variables (names only)
 
-Root `.env` (Compose interpolation): `APP_DOMAIN`, `APP_COMMIT`, `DB_DATABASE`,
-`DB_USERNAME`, `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `DB_PORT`, `DB_HOST`,
+Root `.env` (Compose interpolation): `APP_DOMAIN`, `APP_COMMIT`,
 `FRONTEND_URL`, `OLLAMA_BASE_URL`, `TUNNEL_TOKEN`.
 
-`Backend/.env` (application): `APP_*`, `DB_*`, `SESSION_*`, `CACHE_STORE`,
-`QUEUE_CONNECTION`, `MAIL_*`, `OLLAMA_*`, `FRONTEND_URL`, `APP_VERSION`,
-`APP_COMMIT`, `SANCTUM_*`. The complete list with placeholders is in
-`Backend/.env.example`.
+`Backend/.env` (application): `APP_*`, `DB_*`, `SUPABASE_*`, `SESSION_*`,
+`CACHE_STORE`, `QUEUE_CONNECTION`, `MAIL_*`, `OLLAMA_*`, `FRONTEND_URL`,
+`APP_VERSION`, `APP_COMMIT`, `SANCTUM_*`. The complete list with placeholders
+is in `Backend/.env.example`.
 
 ## CI/CD and access controls
 
@@ -65,8 +68,8 @@ Root `.env` (Compose interpolation): `APP_DOMAIN`, `APP_COMMIT`, `DB_DATABASE`,
 - `frontend-spa` - ESLint, Vitest, production build.
 - `frontend-assets` and `mobile` - asset build and Flutter analyze/test.
 - `compose` - Compose configuration validation and container build.
-- `migrate-check` - `migrate` and `db:seed` against a real MySQL service, so
-  schema problems cannot pass on SQLite alone.
+- `migrate-check` - `migrate` and `db:seed` against an isolated PostgreSQL
+  service, without changing the shared Supabase project.
 
 Deployment runs only on a push to `main` after every job passes, on the
 self-hosted runner labelled `rgv-production`. It rebuilds images, runs
@@ -86,45 +89,34 @@ docker compose up -d --build
 Migrations are additive; a rollback of application code does not require
 reverting the schema.
 
-## MySQL backup
+## Supabase PostgreSQL backup
 
-Write dumps outside the container and outside the application volume:
+The deployment workflow creates a PostgreSQL dump using `pg_dump`. For a
+manual backup, configure `Backend/.env` and run:
 
 ```bash
-mkdir -p ~/backups
-docker compose exec -T db mysqldump \
-  --single-transaction --routines --events --no-tablespaces \
-  -u "$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" \
-  > ~/backups/rgv-$(date -u +%Y%m%dT%H%M%SZ).sql
+./scripts/backup.sh
 ```
 
-`--single-transaction` gives a consistent snapshot for InnoDB without locking
-the tables. Copy dumps off the host. A backup step also runs in the deploy
-workflow.
+The script writes to `~/backups` by default. Encrypt and copy dumps off the
+host; database backups contain sensitive employee and customer data.
 
 ## Restore and verification
 
-Restore into a **separate** empty database first; never restore over the live
-database:
+Restore into a separate recovery Supabase project first. Point
+`Backend/.env` at that project, verify the project URL and PostgreSQL host match,
+then explicitly confirm the restore:
 
 ```bash
-docker compose exec -T db mysql \
-  -u "$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" < ~/backups/rgv-2026-11-20.sql
+./scripts/restore.sh ~/backups/postgres-2026-11-20.sql \
+  --database postgres --confirm-restore
 ```
 
-Validate before switching any configuration:
-
-```bash
-docker compose exec -T db mysql -u "$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" \
-  -e "SELECT COUNT(*) FROM users; SELECT COUNT(*) FROM inventories;"
-```
-
-Then check schema parity, role links, foreign keys, row counts and a
-representative workflow. Record the date, the dump file and the row counts
-checked.
+Validate row counts and workflows in the recovery project before changing
+production configuration. Do not restore into production as a routine test.
 
 The admin UI also exposes an import/restore action backed by
-`DatabaseBackupRestoreService`, which shells out to the `mysql` client.
+`DatabaseBackupRestoreService`, which uses the PostgreSQL `psql` client.
 
 ## Monitoring
 

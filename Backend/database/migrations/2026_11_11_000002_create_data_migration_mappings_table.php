@@ -12,10 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('source_fingerprint', 64);
             $table->string('source_table');
-            // Must be a bounded VARCHAR, not TEXT: MySQL/InnoDB cannot build a
-            // unique index over a TEXT column (error 1170), while PostgreSQL
-            // and SQLite both allow it. 191 chars keeps the composite key
-            // inside InnoDB's 3072-byte index budget with utf8mb4.
+            // Keep the source key bounded for a predictable composite index.
             $table->string('source_key', 191);
             $table->text('target_key');
             $table->timestamps();

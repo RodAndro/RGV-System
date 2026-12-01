@@ -321,7 +321,7 @@ class ChatbotModulesTest extends TestCase
             'disk' => 'local',
             'status' => 'failed',
             'size_bytes' => 1048576,
-            'message' => 'MySQL client tools missing',
+            'message' => 'PostgreSQL client tools missing',
             'started_at' => now()->subDay(),
             'completed_at' => now()->subDay(),
         ]);
@@ -340,7 +340,7 @@ class ChatbotModulesTest extends TestCase
             ->assertJsonPath('response', fn (string $text) => str_contains($text, 'Backup activity from')
                 && str_contains($text, 'Failed backups: 1')
                 && str_contains($text, 'status: failed')
-                && str_contains($text, 'MySQL client tools missing'));
+                && str_contains($text, 'PostgreSQL client tools missing'));
     }
 
     public function test_dashboard_kpis_report_pending_overdue_low_stock_and_backup_state(): void

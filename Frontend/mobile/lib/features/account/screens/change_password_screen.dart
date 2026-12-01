@@ -14,7 +14,6 @@ class ChangePasswordScreen extends StatefulWidget {
 
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _currentController = TextEditingController();
   final _newController = TextEditingController();
   final _confirmController = TextEditingController();
 
@@ -24,7 +23,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
   @override
   void dispose() {
-    _currentController.dispose();
     _newController.dispose();
     _confirmController.dispose();
     super.dispose();
@@ -40,7 +38,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
     try {
       await context.read<AuthRepository>().changePassword(
-        currentPassword: _currentController.text,
         newPassword: _newController.text,
       );
       if (mounted) {
@@ -84,21 +81,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                TextFormField(
-                  controller: _currentController,
-                  obscureText: _obscure,
-                  decoration: const InputDecoration(
-                    labelText: 'Current password',
-                    prefixIcon: Icon(Icons.lock_outline),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Enter your current password.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
                 TextFormField(
                   controller: _newController,
                   obscureText: _obscure,

@@ -24,12 +24,28 @@
         <form action="{{ route('admin.users.store') }}" method="POST">
             @csrf
             <div class="grid md:grid-cols-2 gap-6">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Full Name *</label>
-                    <input type="text" name="name" value="{{ old('name') }}" required
-                        class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
-                        placeholder="Enter user's full name">
-                    @error('name')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
+                <div class="md:col-span-2 grid md:grid-cols-3 gap-6">
+                    <div>
+                        <label for="first_name" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">First Name *</label>
+                        <input type="text" id="first_name" name="first_name" value="{{ old('first_name') }}" required maxlength="100" autocomplete="given-name"
+                            class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
+                            placeholder="First name">
+                        @error('first_name')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="middle_initial" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Middle Initial (MI)</label>
+                        <input type="text" id="middle_initial" name="middle_initial" value="{{ old('middle_initial') }}" maxlength="1"
+                            class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
+                            placeholder="M">
+                        @error('middle_initial')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="surname" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Surname *</label>
+                        <input type="text" id="surname" name="surname" value="{{ old('surname') }}" required maxlength="100" autocomplete="family-name"
+                            class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
+                            placeholder="Surname">
+                        @error('surname')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
+                    </div>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Email Address *</label>
@@ -40,9 +56,10 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Phone Number</label>
-                    <input type="tel" name="phone" value="{{ old('phone') }}"
+                    <input type="tel" name="phone" value="{{ old('phone') }}" inputmode="numeric" maxlength="11" pattern="[0-9]{1,11}" title="Enter up to 11 digits. Example: 0912 345 6789."
                         class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
-                        placeholder="+63 912 345 6789">
+                        placeholder="0912 345 6789">
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Enter up to 11 digits without spaces (example: 0912 345 6789).</p>
                     @error('phone')<p class="text-red-500 text-sm mt-1">{{ $message }}</p>@enderror
                 </div>
                 <div>

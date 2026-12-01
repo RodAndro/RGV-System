@@ -56,11 +56,8 @@ class AuditLog extends Model
     protected static function booted(): void
     {
         static::creating(function (AuditLog $log) {
-            // Serialise checksum-chain writers so two concurrent inserts cannot
-            // both read the same previous_checksum and fork the chain. MySQL and
-            // MariaDB use a named user lock, released in the created hook below.
-            if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
-                DB::select('select get_lock(?, 5)', ['rgv_audit_checksum']);
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                DB::select('select pg_advisory_lock(hashtext(?))', ['rgv_audit_checksum']);
             }
 
             $log->previous_checksum = static::query()->latest('id')->value('checksum');
@@ -68,9 +65,9 @@ class AuditLog extends Model
         });
 
         static::created(function (): void {
-            if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+            if (DB::connection()->getDriverName() === 'pgsql') {
                 try {
-                    DB::select('select release_lock(?)', ['rgv_audit_checksum']);
+                    DB::select('select pg_advisory_unlock(hashtext(?))', ['rgv_audit_checksum']);
                 } catch (\Throwable) {
                     // Released automatically when the connection closes.
                 }

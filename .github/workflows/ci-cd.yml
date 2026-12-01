@@ -23,7 +23,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_mysql, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, zip
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_pgsql, pdo_sqlite, simplexml, xml, xmlreader, xmlwriter, zip
           coverage: pcov
           tools: composer:v2
       - name: Install PHP dependencies
@@ -156,7 +156,7 @@ jobs:
           until payload="$(curl --silent --show-error --fail "$url")"; do
             attempt=$((attempt + 1))
             if [ "$attempt" -ge 12 ]; then
-              docker compose logs --tail=200 app caddy ollama web db
+              docker compose logs --tail=200 app caddy ollama web
               exit 1
             fi
             sleep 10
@@ -170,28 +170,25 @@ jobs:
       - name: Database backup before release
         run: |
           mkdir -p backups
-          docker compose exec -T db mysqldump \
-            --single-transaction --routines --events --no-tablespaces \
-            -u "${DB_USERNAME:-rgv}" -p"${DB_PASSWORD:-rgv_local_password}" \
-            "${DB_DATABASE:-rgv}" \
+          docker compose exec -T app sh -lc \
+            'PGPASSWORD="$DB_PASSWORD" pg_dump --no-owner --no-acl --schema=public \
+              --host="$DB_HOST" --port="$DB_PORT" --username="$DB_USERNAME" "$DB_DATABASE"' \
             > "backups/db_$(date -u +%Y%m%dT%H%M%SZ).sql"
 
   migrate-check:
-    # Migrations are verified against a real MySQL service, not SQLite.
-    # SQLite tolerates constructs MySQL rejects (for example a TEXT column
-    # inside a unique index), so this job is what catches schema-portability
-    # regressions before they reach the deploy job.
+    # Verify production PostgreSQL migrations without touching the shared
+    # Supabase project.
     runs-on: ubuntu-latest
     services:
-      mysql:
-        image: mysql:8.4
+      postgres:
+        image: postgres:16
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: rgv_test
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rgv_test
         ports:
-          - 3306:3306
+          - 5432:5432
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-cmd="pg_isready -U postgres -d rgv_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -204,29 +201,31 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_mysql, simplexml, xml, xmlreader, xmlwriter, zip
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_pgsql, simplexml, xml, xmlreader, xmlwriter, zip
           tools: composer:v2
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist
-      - name: Run migrations against MySQL
+      - name: Run migrations against PostgreSQL
         env:
           APP_ENV: testing
           APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-          DB_CONNECTION: mysql
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: '3306'
+          DB_PORT: '5432'
           DB_DATABASE: rgv_test
-          DB_USERNAME: root
-          DB_PASSWORD: root
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DB_SSLMODE: disable
         run: php artisan migrate --force
-      - name: Seed sample data against MySQL
+      - name: Seed sample data against PostgreSQL
         env:
           APP_ENV: testing
           APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-          DB_CONNECTION: mysql
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
-          DB_PORT: '3306'
+          DB_PORT: '5432'
           DB_DATABASE: rgv_test
-          DB_USERNAME: root
-          DB_PASSWORD: root
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DB_SSLMODE: disable
         run: php artisan db:seed --force

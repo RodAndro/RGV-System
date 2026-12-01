@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:rgv_employee_app/core/network/supabase_mobile_client.dart';
 import 'package:rgv_employee_app/core/theme/app_theme.dart';
 import 'package:rgv_employee_app/features/auth/data/auth_repository.dart';
 import 'package:rgv_employee_app/features/auth/providers/auth_provider.dart';
 import 'package:rgv_employee_app/features/auth/screens/login_screen.dart';
 import 'package:rgv_employee_app/features/inventory/models/inventory_item.dart';
-import 'support/fake_mobile_api.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   Widget loginApp() {
-    final api = FakeMobileApi();
-    final auth = AuthRepository(api);
+    final supabase = SupabaseClient(
+      'https://example.supabase.co',
+      'test-publishable-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final api = SupabaseMobileClient(supabase: supabase);
+    final auth = AuthRepository(supabase, api);
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider(repository: auth)),

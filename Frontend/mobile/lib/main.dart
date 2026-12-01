@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/app_config.dart';
-import 'core/network/mobile_api_client.dart';
+import 'core/network/supabase_mobile_client.dart';
+import 'core/theme/app_theme.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/borrow/data/borrow_repository.dart';
@@ -15,11 +17,7 @@ void main() {
   runApp(const _BootstrapApp());
 }
 
-/// Builds the dependency graph once and reports an invalid API address.
-///
-/// Startup performs no network I/O: the stored token is restored lazily by
-/// AuthGate, so the app opens even when the server is unreachable and shows a
-/// clear connection error instead of failing to start.
+/// Builds the dependency graph once and reports invalid Supabase configuration.
 class _BootstrapApp extends StatefulWidget {
   const _BootstrapApp();
 
@@ -28,20 +26,22 @@ class _BootstrapApp extends StatefulWidget {
 }
 
 class _BootstrapAppState extends State<_BootstrapApp> {
-  late final _AppDependencies _dependencies = _initialize();
+  late final Future<_AppDependencies> _dependencies = _initialize();
 
-  _AppDependencies _initialize() {
+  Future<_AppDependencies> _initialize() async {
     AppConfig.validate();
 
-    final api = MobileApiClient();
-    final authRepository = AuthRepository(api);
-    final authProvider = AuthProvider(repository: authRepository);
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabaseAnonKey,
+    ).timeout(const Duration(seconds: 20));
 
-    // A rejected token signs the employee out of the whole app.
-    api.onUnauthenticated = authProvider.handleUnauthenticated;
+    final supabase = Supabase.instance.client;
+    final api = SupabaseMobileClient(supabase: supabase);
+    final authRepository = AuthRepository(supabase, api);
 
     return _AppDependencies(
-      authProvider: authProvider,
+      authProvider: AuthProvider(repository: authRepository),
       authRepository: authRepository,
       dashboardRepository: DashboardRepository(api),
       inventoryRepository: InventoryRepository(api),
@@ -51,7 +51,23 @@ class _BootstrapAppState extends State<_BootstrapApp> {
   }
 
   @override
-  Widget build(BuildContext context) => _dependencies.buildApp();
+  Widget build(BuildContext context) {
+    return FutureBuilder<_AppDependencies>(
+      future: _dependencies,
+      builder: (context, snapshot) {
+        final data = snapshot.data;
+        if (data != null) return data.buildApp();
+        if (snapshot.hasError) return _StartupError(error: snapshot.error!);
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          home: const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _AppDependencies {
@@ -79,4 +95,29 @@ class _AppDependencies {
     borrowRepository: borrowRepository,
     returnRepository: returnRepository,
   );
+}
+
+class _StartupError extends StatelessWidget {
+  const _StartupError({required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              'Could not start the app\n\n$error',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

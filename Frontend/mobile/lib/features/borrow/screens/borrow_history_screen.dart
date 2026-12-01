@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/errors/app_exception.dart';
-import '../../../core/network/mobile_api_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../shared/widgets/async_states.dart';
@@ -25,7 +25,7 @@ class _BorrowHistoryScreenState extends State<BorrowHistoryScreen>
     with WidgetsBindingObserver {
   late Future<List<BorrowRequest>> _future;
   Timer? _refreshTimer;
-  ApiPoller? _requestChannel;
+  RealtimeChannel? _requestChannel;
 
   @override
   void initState() {
@@ -62,7 +62,7 @@ class _BorrowHistoryScreenState extends State<BorrowHistoryScreen>
   void dispose() {
     _refreshTimer?.cancel();
     final requestChannel = _requestChannel;
-    if (requestChannel != null) requestChannel.cancel();
+    if (requestChannel != null) unawaited(requestChannel.unsubscribe());
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

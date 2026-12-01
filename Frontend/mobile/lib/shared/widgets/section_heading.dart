@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 
-/// Section title styled after the bordered headings used in the Laravel UI.
+/// Section title styled after the bordered headings used in the web portal.
 class RgvSectionHeading extends StatelessWidget {
   const RgvSectionHeading({
     super.key,

@@ -5,9 +5,7 @@ namespace App\Support;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Small helpers for the few places where date functions differ between
- * database engines. Keeping them here avoids copy-pasted driver branches
- * drifting apart across controllers.
+ * PostgreSQL date expressions, with SQLite support for isolated tests.
  */
 final class SqlDialect
 {
@@ -27,12 +25,11 @@ final class SqlDialect
         $driver = self::driver();
 
         return match ($driver) {
-            'mysql', 'mariadb' => sprintf(
-                "DATE_FORMAT(%s, '%s')",
+            'pgsql' => sprintf(
+                "TO_CHAR(%s, '%s')",
                 $column,
-                $format === 'MM' ? '%m' : '%Y-%m',
+                $format === 'MM' ? 'MM' : 'YYYY-MM',
             ),
-            // SQLite (used by the test suite).
             default => sprintf(
                 "strftime('%s', %s)",
                 $format === 'MM' ? '%m' : '%Y-%m',

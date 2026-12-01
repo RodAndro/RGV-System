@@ -1,168 +1,37 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:rgv_employee_app/core/errors/api_call.dart';
 import 'package:rgv_employee_app/core/errors/app_exception.dart';
+import 'package:rgv_employee_app/core/errors/supabase_call.dart';
+import 'package:rgv_employee_app/core/network/supabase_mobile_client.dart';
 import 'package:rgv_employee_app/core/config/app_config.dart';
 import 'package:rgv_employee_app/core/theme/app_theme.dart';
-import 'package:rgv_employee_app/core/network/api_endpoint_discovery.dart';
-import 'package:rgv_employee_app/core/network/mobile_api_client.dart';
 import 'package:rgv_employee_app/features/inventory/data/inventory_repository.dart';
-import 'support/fake_mobile_api.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  test('physical-device debug builds use automatic API discovery', () {
-    expect(AppConfig.usesAutomaticDiscovery, isTrue);
-    expect(AppConfig.apiPrefix, '/api/v1/mobile');
+  test('explains when Supabase employee profile RPC is not installed', () async {
+    final failure = PostgrestException(
+      message:
+          'Could not find the function public.mobile_employee_profile without parameters in the schema cache',
+      code: 'PGRST202',
+    );
+
+    await expectLater(
+      supabaseCall(() async => throw failure),
+      throwsA(
+        isA<AppException>().having(
+          (error) => error.message,
+          'message',
+          contains('apply database/supabase/mobile_backend.sql'),
+        ),
+      ),
+    );
+  });
+
+  test('Supabase configuration has valid defaults for local builds', () {
+    expect(AppConfig.supabaseUrl, startsWith('https://'));
+    expect(AppConfig.supabaseAnonKey, isNotEmpty);
     expect(() => AppConfig.validate(), returnsNormally);
-  });
-
-  group('API endpoint discovery', () {
-    test('accepts the Laravel discovery response', () {
-      expect(
-        ApiEndpointDiscovery.parseResponse(
-          '{"service":"rgv-mobile-api","version":1,"base_url":"http://192.168.1.20:8000"}',
-        ),
-        'http://192.168.1.20:8000',
-      );
-    });
-
-    test('rejects unrelated, invalid, or non-local-service responses', () {
-      expect(ApiEndpointDiscovery.parseResponse('not json'), isNull);
-      expect(
-        ApiEndpointDiscovery.parseResponse(
-          '{"service":"other","version":1,"base_url":"http://192.168.1.20:8000"}',
-        ),
-        isNull,
-      );
-      expect(
-        ApiEndpointDiscovery.parseResponse(
-          '{"service":"rgv-mobile-api","version":1,"base_url":"https://example.com"}',
-        ),
-        isNull,
-      );
-    });
-  });
-
-  test(
-    'mobile API client adds the Laravel mobile API prefix to requests',
-    () async {
-      late Uri requestedUri;
-      final client = MobileApiClient(
-        baseUrl: 'http://192.168.1.20:8000',
-        httpClient: MockClient((request) async {
-          requestedUri = request.url;
-          return http.Response(
-            jsonEncode({'token': 'test-token'}),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }),
-      );
-
-      await client.post('auth/login', authenticate: false);
-
-      expect(requestedUri.path, '/api/v1/mobile/auth/login');
-      client.close();
-    },
-  );
-
-  test(
-    'authenticated feature requests keep the bearer token and query',
-    () async {
-      late http.Request sentRequest;
-      final client = MobileApiClient(
-        baseUrl: 'http://192.168.1.20:8000',
-        httpClient: MockClient((request) async {
-          sentRequest = request;
-          return http.Response(
-            jsonEncode({'items': []}),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }),
-      )..setToken('employee-token');
-
-      await client.get('inventory/search', query: {'q': 'generator'});
-
-      expect(sentRequest.url.path, '/api/v1/mobile/inventory/search');
-      expect(sentRequest.url.queryParameters, {'q': 'generator'});
-      expect(sentRequest.headers['Authorization'], 'Bearer employee-token');
-      client.close();
-    },
-  );
-
-  group('error envelope translation', () {
-    test('maps a Laravel validation error to field errors', () {
-      final response = http.Response(
-        jsonEncode({
-          'message': 'The given data was invalid.',
-          'errors': {
-            'email': ['The email field is required.'],
-          },
-        }),
-        422,
-        headers: {'content-type': 'application/json'},
-      );
-
-      expect(
-        () => decodeJsonResponse(response),
-        throwsA(
-          isA<AppException>()
-              .having((e) => e.statusCode, 'statusCode', 422)
-              .having(
-                (e) => e.fieldErrors['email'],
-                'email field errors',
-                contains('The email field is required.'),
-              ),
-        ),
-      );
-    });
-
-    test('maps the versioned error envelope to a readable message', () {
-      final response = http.Response(
-        jsonEncode({
-          'error': {
-            'code': 'FORBIDDEN',
-            'message': 'You do not have permission to perform this action.',
-            'details': [],
-          },
-        }),
-        403,
-        headers: {'content-type': 'application/json'},
-      );
-
-      expect(
-        () => decodeJsonResponse(response),
-        throwsA(
-          isA<AppException>()
-              .having((e) => e.statusCode, 'statusCode', 403)
-              .having((e) => e.isUnauthenticated, 'isUnauthenticated', isFalse),
-        ),
-      );
-    });
-
-    test('flags 401 as unauthenticated so the app can sign out', () {
-      final response = http.Response(
-        jsonEncode({'message': 'Unauthenticated.'}),
-        401,
-        headers: {'content-type': 'application/json'},
-      );
-
-      expect(
-        () => decodeJsonResponse(response),
-        throwsA(
-          isA<AppException>().having(
-            (e) => e.isUnauthenticated,
-            'isUnauthenticated',
-            isTrue,
-          ),
-        ),
-      );
-    });
   });
 
   group('RGV theme', () {
@@ -176,7 +45,15 @@ void main() {
   });
 
   group('InventoryRepository.normalizeCode', () {
-    final repo = InventoryRepository(FakeMobileApi());
+    final repo = InventoryRepository(
+      SupabaseMobileClient(
+        supabase: SupabaseClient(
+          'https://example.supabase.co',
+          'test-publishable-key',
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        ),
+      ),
+    );
 
     test('returns plain codes unchanged', () {
       expect(repo.normalizeCode('RGV-009'), 'RGV-009');

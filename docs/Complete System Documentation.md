@@ -30,9 +30,10 @@ configuration and tests. It distinguishes:
 - **Tested locally** - a command was run and the result is reported.
 - **Not verified** - the repository does not establish the fact.
 
-Backend tests run against in-memory SQLite. Migrations are separately
-verified against a real MySQL service in CI (`migrate-check` job) and were
-executed against MySQL during this review. No public deployment was queried.
+Backend tests run against in-memory SQLite. CI verifies migrations against an
+isolated PostgreSQL service. The live Supabase project was not queried during
+this review because its database password is not configured in the local
+environment.
 
 ## 2. System overview
 
@@ -57,8 +58,9 @@ a live user study. Those remain **not verified**.
 ```text
 Browser (SPA at /app) --> Cloudflare Tunnel --> Caddy --/app/*--> React SPA (nginx)
 Browser (portal)     -------------------------> Caddy --catch-all--> Laravel 12
-Flutter app --HTTPS + Bearer token--> /api/v1/mobile/* --------> Laravel 12
-Laravel --private network--> MySQL 8.4 (db-data volume)
+React SPA --HTTPS--> Laravel 12 API
+Laravel 12 --TLS/PostgreSQL--> Shared Supabase project
+Flutter app --HTTPS Auth/RPC/Realtime------------------> Shared Supabase project
 Laravel --private network--> Ollama (report assistant)
 ```
 
@@ -67,15 +69,16 @@ Laravel --private network--> Ollama (report assistant)
 - **React SPA** (`Frontend/app`) is served under `/app` and reads and writes
   everything through `/api/v1`. It holds no database credentials.
 - **Laravel portal** serves the Blade staff interface and the REST API.
-- **Flutter app** (`Frontend/mobile`) calls only `/api/v1/mobile` on Laravel and
-  authenticates with a Sanctum bearer token.
-- **MySQL** is the single relational store; nothing else connects to it.
+- **Flutter app** (`Frontend/mobile`) connects directly to Supabase Auth,
+  restricted RPCs and Realtime; it does not call Laravel.
+- **Supabase PostgreSQL** is the shared relational store for Laravel and Flutter.
+  Compose does not start a local database.
 
 ### 3.2 Laravel request path
 
 Request -> middleware (security headers, request logging, rate limiting) ->
 route guard (session or Sanctum token + role) -> controller -> service ->
-Eloquent -> MySQL. Responses are JSON for API routes and Blade views for the
+Eloquent -> Supabase PostgreSQL. Responses are JSON for API routes and Blade views for the
 portal.
 
 ### 3.3 Local AI path
@@ -96,7 +99,7 @@ summary is returned when the model is unavailable.
 | Client (web) | React 18, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
 | Client (mobile) | Flutter / Dart |
 | Backend | Laravel 12 (PHP 8.2+), Sanctum tokens, Spatie permissions |
-| Database | MySQL 8.4 (utf8mb4) |
+| Database | Supabase PostgreSQL |
 | Integration | Ollama with an open-weight model |
 | Reverse proxy | Caddy 2 |
 | Containers | Docker Engine + Docker Compose |
@@ -123,13 +126,12 @@ is `EnsureApiRole` plus `auth:sanctum`; in the portal it is the `admin` and
 
 ### 6.1 Authentication and account access
 
-An administrator creates an employee at `/admin/users/create`; Laravel hashes
-the password and assigns the `employee` role. That account can immediately
-sign into the web portal or the mobile app with the same credentials.
-
-The mobile app posts to `/api/v1/mobile/auth/login`. Laravel verifies the
-password, checks the account is active and holds the employee role, then
-issues a Sanctum token. A password change or deactivation revokes tokens.
+An administrator creates an employee at `/admin/users/create`; Laravel
+provisions the linked Supabase Auth account and assigns the `employee` role.
+The native app signs in directly with Supabase Auth. Its RPCs verify that the
+identity remains linked to an active employee. Password changes update the
+shared account; Laravel continues to provide session authentication for the
+web portal.
 
 ### 6.2 Public service booking and tracking
 
@@ -155,8 +157,7 @@ with the same key returns the original result instead of duplicating work.
 ### 6.5 Notifications and audit
 
 Domain events create database notifications per user preference. Audit records
-form a checksum chain; writes are serialised with a MySQL named lock so the
-chain cannot fork.
+form a checksum chain; PostgreSQL advisory locks serialize chain writes.
 
 ### 6.6 Reports, exports and the chatbot
 
@@ -191,16 +192,16 @@ The full column-level dictionary is in `Complete Database Schema.md`.
 
 ### 8.2 External integrations
 
-Only Ollama. There is no external identity provider, no hosted database, and
-no third-party auth service in the runtime path.
+Supabase Auth and PostgreSQL serve as the shared identity and database
+platform; Ollama provides local AI inference.
 
 ## 9. Security and privacy
 
 ### 9.1 Implemented measures
 
-- Bcrypt password hashing via Laravel casts.
-- Sanctum bearer tokens with ability checks; tokens revoked on password
-  change, deactivation and logout.
+- Supabase Auth for native login and MFA; Laravel session authentication for
+  the web portal.
+- PostgreSQL row-level security and restricted RPCs for direct mobile access.
 - Server-side role enforcement on every protected endpoint.
 - Server-side validation (FormRequests and inline validation) with a uniform
   JSON error envelope on `/api/v1`.
@@ -222,18 +223,19 @@ Frontend/app/   React SPA (REST-only client)
 Frontend/web/   Vite asset pipeline for the Blade portal
 Frontend/mobile/ Flutter employee app
 deploy/         Caddyfile and SPA nginx config
-compose.yaml    db, app, web, caddy, ollama, optional tunnel
+compose.yaml    app, web, caddy, ollama, optional tunnel (no database service)
 docs/           documentation set, diagrams, evaluation
 ```
 
 ### 10.1 Local setup
 
 ```bash
-mysql -u root -e "CREATE DATABASE rgv_system CHARACTER SET utf8mb4;"
-cd Backend && composer install && php artisan migrate --seed
+cd Backend && composer install
+# Configure Backend/.env with the shared Supabase PostgreSQL credentials.
+php artisan migrate --seed
 cd Frontend/app && npm ci && npm run dev
 cd Frontend/mobile && flutter pub get
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+flutter run --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co
 ```
 
 ### 10.2 Deployment
@@ -246,10 +248,11 @@ new commit at `/api/health`. See `deployment.md` and `cicd-runbook.md`.
 
 ### 11.1 Verified results
 
-- Backend: **200 tests, 960 assertions** passing on in-memory SQLite.
+- Backend: **282 tests, 1420 assertions** passing on in-memory SQLite.
 - SPA: **8 Vitest tests** passing; ESLint clean; production build clean.
-- Flutter: **35 tests** passing; analyzer and formatter clean.
-- Migrations and seeders executed successfully against MySQL 8.4/MariaDB.
+- Flutter: **33 tests** passing; analyzer clean and debug APK built.
+- Live Supabase migrations and seeders are not verified; local DB credentials
+  are incomplete. SQLite test databases are temporary and test-only.
 
 ### 11.2 Known limitations
 

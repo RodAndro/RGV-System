@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
-import 'package:rgv_employee_app/core/network/mobile_api_client.dart';
+import 'package:rgv_employee_app/core/network/supabase_mobile_client.dart';
 import 'package:rgv_employee_app/core/theme/app_theme.dart';
 import 'package:rgv_employee_app/features/auth/data/auth_repository.dart';
 import 'package:rgv_employee_app/features/auth/providers/auth_provider.dart';
+import 'package:rgv_employee_app/features/borrow/models/borrow_request.dart';
 import 'package:rgv_employee_app/features/return/data/return_repository.dart';
 import 'package:rgv_employee_app/features/return/models/returnable_item.dart';
 import 'package:rgv_employee_app/features/return/screens/return_screen.dart';
-import 'support/fake_mobile_api.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 class _StubReturnRepository extends ReturnRepository {
-  _StubReturnRepository() : super(FakeMobileApi());
+  _StubReturnRepository(this.supabase)
+    : super(SupabaseMobileClient(supabase: supabase));
 
+  final SupabaseClient supabase;
   final submittedLocations = <String>[];
 
   @override
@@ -28,34 +31,25 @@ class _StubReturnRepository extends ReturnRepository {
   ];
 
   @override
-  ApiPoller subscribeToRequestChanges({
+  RealtimeChannel subscribeToRequestChanges({
     required int employeeId,
     required void Function() onChange,
     required void Function(Object?) onError,
-    Duration interval = const Duration(seconds: 20),
-  }) {
-    // No polling in widget tests.
-    return ApiPoller.periodic(
-      interval: const Duration(days: 1),
-      onTick: () async {},
-    );
-  }
+  }) => supabase.channel('return-screen-test');
 
   @override
-  Future<Map<String, dynamic>> submitReturn({
+  Future<BorrowRequest> submitReturn({
     required int requestId,
     required String idempotencyKey,
     required String returnLocation,
     required List<({int borrowItemId, String condition, String? notes})> items,
   }) async {
     submittedLocations.add(returnLocation);
-    return {
-      'request': {
-        'id': requestId,
-        'request_number': 'BR-$requestId',
-        'status': 'returned',
-      },
-    };
+    return BorrowRequest(
+      id: requestId,
+      requestNumber: 'BR-$requestId',
+      status: 'returned',
+    );
   }
 }
 
@@ -68,8 +62,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final auth = AuthProvider(repository: AuthRepository(FakeMobileApi()));
-    final repository = _StubReturnRepository();
+    final supabase = SupabaseClient(
+      'https://example.supabase.co',
+      'test-publishable-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    final api = SupabaseMobileClient(supabase: supabase);
+    final auth = AuthProvider(repository: AuthRepository(supabase, api));
+    final repository = _StubReturnRepository(supabase);
 
     await tester.pumpWidget(
       MultiProvider(

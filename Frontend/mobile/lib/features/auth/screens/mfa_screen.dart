@@ -58,9 +58,14 @@ class _MfaScreenState extends State<MfaScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final setupSecret = auth.mfaSetupSecret;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Two-Factor Authentication'),
+        title: Text(
+          setupSecret == null
+              ? 'Two-Factor Authentication'
+              : 'Set Up Authenticator',
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: _submitting
@@ -86,20 +91,33 @@ class _MfaScreenState extends State<MfaScreen> {
                     fit: BoxFit.contain,
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Two-factor verification',
+                  Text(
+                    setupSecret == null
+                        ? 'Two-factor verification'
+                        : 'Set up your authenticator',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Enter the code from your authenticator app to continue. '
-                    'If you have not set up an authenticator yet, enable it in '
-                    'the staff portal under Profile.',
+                    setupSecret == null
+                        ? 'Enter the code from your authenticator app to continue.'
+                        : 'Add this setup key to your authenticator app, then enter its 6-digit code.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: RgvColors.slateLight),
                   ),
                   const SizedBox(height: 24),
+                  if (setupSecret != null) ...[
+                    SelectableText(
+                      setupSecret,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
                   if (_error != null) ...[
                     Container(
                       padding: const EdgeInsets.all(12),
@@ -168,7 +186,11 @@ class _MfaScreenState extends State<MfaScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Verify'),
+                        : Text(
+                            setupSecret == null
+                                ? 'Verify'
+                                : 'Verify and Enable',
+                          ),
                   ),
                 ],
               ),

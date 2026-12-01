@@ -31,14 +31,16 @@ class InventoryImport implements ToCollection, WithHeadingRow, WithChunkReading
             $validator = Validator::make($data, [
                 'item_code' => ['required', 'string', 'max:255'],
                 'name' => ['required', 'string', 'max:255'],
-                'description' => ['required', 'string'],
+                'brand' => ['nullable', 'string', 'max:255'],
+                'description' => ['nullable', 'string'],
                 'category' => ['required', 'string', 'max:255'],
                 'quantity' => ['required', 'integer', 'min:0'],
-                'unit_cost' => ['required', 'numeric', 'min:0'],
+                'unit_cost' => ['nullable', 'numeric', 'min:0'],
                 'unit' => ['nullable', 'string', 'max:50'],
                 'status' => ['nullable', 'in:available,borrowed,maintenance,damaged'],
                 'condition' => ['nullable', 'in:new,good,fair,poor'],
                 'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
+                'location' => ['nullable', 'string', 'max:255'],
             ]);
 
             if ($validator->fails()) {
@@ -60,15 +62,19 @@ class InventoryImport implements ToCollection, WithHeadingRow, WithChunkReading
             $payload = [
                 'item_code' => $data['item_code'],
                 'name' => $data['name'],
-                'description' => $data['description'],
+                'brand' => $data['brand'] ?: null,
+                'description' => $data['description'] ?: null,
                 'category_id' => $category->id,
                 'quantity' => (int) $data['quantity'],
                 'unit' => $data['unit'] ?: 'pcs',
-                'unit_cost' => (float) $data['unit_cost'],
+                'unit_cost' => $data['unit_cost'] !== null && $data['unit_cost'] !== ''
+                    ? (float) $data['unit_cost']
+                    : null,
                 'status' => $data['status'] ?: 'available',
                 'condition' => $data['condition'] ?: 'good',
                 'low_stock_threshold' => (int) ($data['low_stock_threshold'] ?: 5),
                 'date_added' => $data['date_added'] ?: now()->toDateString(),
+                'location' => $data['location'] ?: null,
                 'is_active' => true,
             ];
 
@@ -103,15 +109,17 @@ class InventoryImport implements ToCollection, WithHeadingRow, WithChunkReading
     private function normalizeRow(array $row): array
     {
         return [
-            'item_code' => $row['item_code'] ?? null,
-            'name' => $row['name'] ?? $row['title'] ?? null,
+            'item_code' => $row['item_code'] ?? $row['code'] ?? null,
+            'name' => $row['name'] ?? $row['tool_name'] ?? $row['title'] ?? null,
+            'brand' => $row['brand'] ?? null,
             'description' => $row['description'] ?? null,
             'category' => $row['category'] ?? null,
-            'quantity' => $row['quantity'] ?? $row['stock'] ?? null,
+            'quantity' => $row['quantity'] ?? $row['stock'] ?? $row['qty'] ?? null,
             'unit_cost' => $row['unit_cost'] ?? $row['price'] ?? null,
             'unit' => $row['unit'] ?? 'pcs',
             'status' => $row['status'] ?? 'available',
             'condition' => $row['condition'] ?? 'good',
+            'location' => $row['location'] ?? null,
             'low_stock_threshold' => $row['low_stock_threshold'] ?? 5,
             'date_added' => $row['date_added'] ?? now()->toDateString(),
         ];

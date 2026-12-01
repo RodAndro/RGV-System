@@ -5,7 +5,6 @@
                 <img src="{{ asset('images/RGV-Logo.png') }}" alt="RGV Multi-Tech Services logo" class="w-10 h-10 rounded-lg object-cover shadow-lg shadow-blue-500/20 flex-shrink-0">
                 <span class="font-bold text-base text-white ml-2 truncate transition-colors">RGV Employee</span>
             </div>
-            @include('layouts.partials.sidebar-hide-button')
         </div>
         <nav class="space-y-0.5">
             <a href="{{ route('employee.dashboard') }}" class="sidebar-link-mantis {{ request()->routeIs('employee.dashboard') ? 'sidebar-link-active-mantis' : '' }}">

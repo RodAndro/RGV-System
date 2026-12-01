@@ -1,5 +1,9 @@
 # D4 Restore drill record
 
+> Historical record from the former MySQL deployment. This does not verify a
+> PostgreSQL backup or restore in the current Supabase project; perform a new
+> recovery drill against a separate Supabase project before relying on it.
+
 | Field | Value |
 |---|---|
 | Date (UTC) | 2026-11-18 01:44:06 |

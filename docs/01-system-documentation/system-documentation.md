@@ -69,7 +69,7 @@ Main entities: `users`, `inventory_categories`, `inventories`, `borrow_requests`
 
 **4.4 UI design.** Wireframes versus final screens — `TODO(team)`.
 
-**4.5 Security design.** Sanctum bearer tokens, hashed passwords (bcrypt), Spatie role enforcement
+**4.5 Security design.** Supabase Auth for mobile identity, Laravel sessions for the portal, hashed passwords (bcrypt), and Spatie role enforcement
 per route, server-side validation via FormRequests, CORS restricted to `FRONTEND_URL`, login rate
 limiting, security headers, audit logging.
 
@@ -120,7 +120,8 @@ No results have been fabricated.
 See [../deployment.md](../deployment.md) and [../cicd-runbook.md](../cicd-runbook.md).
 
 - Compose stack: `db`, `app`, `web`, `caddy`, `ollama`, and an optional `tunnel`.
-- Only the proxy publishes ports; data persists in the `db-data` volume.
+- Only the proxy publishes ports. The application database is managed by the
+  shared Supabase project; no local database volume is used.
 - CI/CD deploys on merge to `main` and verifies the commit at `/api/health`.
 - Backup: `pg_dump` to a file outside the container; restore procedure documented and must be
   executed once — `TODO(team)` record date, file and rows checked.

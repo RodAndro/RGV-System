@@ -22,7 +22,7 @@ AI assistant.
 
 **Employee** (`employee` role)
 
-- Sign in with a Sanctum bearer token; MFA supported.
+- Sign in with Supabase Auth in the native app; the web portal retains Laravel session authentication.
 - Dashboard of own borrow requests and inventory availability.
 - Search and filter inventory; create borrow requests; cancel pending requests.
 - Return borrowed items with recorded condition.
@@ -48,14 +48,16 @@ flowchart LR
     P -->|/admin, /employee, /login, ...| A
     P -->|everything else| W["React SPA (nginx)"]
 
-    A --> D[("MySQL 8.4<br/>named volume")]
+    A -->|PostgreSQL| D[("Shared Supabase project")]
+    M["Flutter employee app"] -->|Supabase Auth, RPC, Realtime| D
     A --> O["Ollama (local LLM)"]
 ```
 
 The reverse proxy serves the SPA under **`/app`** and forwards everything else to Laravel, so every
 pre-existing URL (`/`, `/booking`, `/login`, `/admin`, `/employee`, …) keeps its current behaviour.
-Only the proxy publishes ports; the database and the AI service are reachable only inside the
-Compose network. The browser never talks to the database or to Ollama directly.
+Only the proxy publishes ports. There is no local database container or database volume: Laravel
+and Flutter use the same Supabase project, and the native app connects directly without Laravel.
+The browser never talks to the database or to Ollama directly.
 
 - **Client application:** `Frontend/app` — React 18 + TypeScript, served at `/app`. All data comes from `/api/v1`.
 - **Staff portal:** Laravel Blade views served by the same API container (retained, not replaced).
@@ -67,7 +69,7 @@ Compose network. The browser never talks to the database or to Ollama directly.
 |---|---|
 | Client | React 18, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
 | Backend | Laravel 12 (PHP 8.2+), Sanctum tokens, Spatie permissions |
-| Database | MySQL 8.4, Eloquent migrations and seeders |
+| Database | Supabase PostgreSQL, Eloquent migrations and seeders |
 | Integration | Ollama (open-weight model) for the report assistant |
 | Reverse proxy | Caddy 2 |
 | Containers | Docker Engine + Docker Compose |
@@ -83,6 +85,7 @@ cp .env.example .env          # Compose reads this file for interpolation
 cp Backend/.env.example Backend/.env
 docker compose up -d --build
 docker compose exec app php artisan key:generate
+# Configure the shared Supabase PostgreSQL connection in Backend/.env first.
 docker compose exec app php artisan migrate --force
 docker compose exec app php artisan db:seed
 docker compose exec ollama ollama pull qwen3:1.7b
@@ -97,49 +100,50 @@ The system is then reachable at `http://localhost` (staff portal) and `http://lo
 ### Native development
 
 ```bash
-cd Backend && composer install && composer run dev     # API + Blade on :8000, reachable from the LAN
+cd Backend && composer install && composer run dev     # API + Blade on :8000, Vite, and the queue worker
 cd Frontend/app && npm ci && npm run dev               # SPA on :5174 (proxies /api to :8000)
 cd Frontend/mobile && flutter pub get
 ```
 
 ### Connecting the Flutter app
 
-The native app talks only to Laravel. `composer run dev` starts the API on
-port 8000 and a local-network discovery responder. A physical phone discovers
-the current API address automatically when it shares a Wi-Fi/LAN with the
-computer. On Windows, run `scripts/allow-mobile-api-local-subnet.ps1` once in
-an Administrator PowerShell session. Its firewall rules use `LocalSubnet`, so
-they continue to cover the current network after the computer changes Wi-Fi.
+The native app connects directly to the same Supabase project as Laravel.
+It does not use a Laravel API URL or LAN discovery. The project URL and
+publishable key below are public client configuration; never put the server-only
+Supabase secret key in a Flutter build.
 
 ```bash
-# Android emulator (10.0.2.2 is the host machine)
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
-
-# Physical device on the same Wi-Fi/LAN (automatic discovery)
-cd Frontend/mobile && flutter run
+# Local emulator or physical device
+cd Frontend/mobile
+flutter run \
+  --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 
 # Deployed build (HTTPS is required in release mode)
-flutter build apk --dart-define=API_BASE_URL=https://your-domain.example
+flutter build apk \
+  --dart-define=SUPABASE_URL=https://fywtxrptaqcmkzsgfehp.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
-
-Local discovery requires the phone and computer to be on the same network and
-that network to permit device-to-device traffic. Release APKs use a stable
-HTTPS API URL instead of local discovery.
 
 **Employee flow:** an administrator creates the employee at `/admin/users/create`, then that
-employee signs into the app with the same email and password. Laravel is the only source of
-identity — Supabase is not used.
+employee signs into the app with the same email and password. Laravel provisions the employee in
+Supabase Auth, while mobile sign-in and password changes use Supabase Auth directly.
 
-### MySQL
+### Supabase database
 
-Set up a local database before migrating:
+Configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, the server-only
+`SUPABASE_SECRET_KEY`, and the matching Supabase PostgreSQL connection values in
+`Backend/.env`. The native app uses only the URL and publishable key. Never
+commit the database password or server key. Then migrate the shared project:
 
 ```bash
-mysql -u root -e "CREATE DATABASE rgv_system CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-cd Backend && php artisan migrate --seed
+cd Backend && php artisan migrate --force
 ```
 
-Configure `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` in `Backend/.env`.
+Apply `Backend/database/supabase/mobile_backend.sql` in the Supabase SQL Editor
+to enable mobile account linking, RPC workflows, and Realtime policies. Do not
+run migrations or seeders against production until the configured project and
+database credentials have been verified.
 
 ## Test
 
@@ -157,9 +161,8 @@ cd Frontend/web && npm run build
 cd Frontend/mobile && flutter analyze && flutter test
 ```
 
-Backend tests run against in-memory SQLite, so they never touch the MySQL database configured in
-`Backend/.env`. Because SQLite accepts some SQL that MySQL rejects, CI also runs `migrate` and
-`db:seed` against a real MySQL service (`migrate-check` job) before any deploy.
+Backend unit/feature tests use disposable in-memory SQLite and do not touch the shared Supabase
+project. CI also runs migrations and seeders against an isolated PostgreSQL service before deploy.
 
 ## Deployment
 
@@ -187,7 +190,8 @@ Sample data only. Created by `php artisan db:seed` when the `DEMO_*` variables a
 ## API
 
 - Base path: `/api/v1`. Resources are plural and hyphenated.
-- Authentication: `Authorization: Bearer <token>` from `POST /api/v1/auth/login`.
+- API clients use `Authorization: Bearer <token>` from `POST /api/v1/auth/login`. The native
+  employee app authenticates directly with Supabase Auth instead.
 - Errors share one envelope: `{"error": {"code", "message", "details"}}`.
 - List endpoints accept `page`, `limit`, `sort`, `q` and return `meta` with `total` and
   `total_pages`.

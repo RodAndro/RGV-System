@@ -22,41 +22,42 @@ class _StubInventoryRepository extends InventoryRepository {
 }
 
 void main() {
-  testWidgets('inventory browser searches Laravel data and opens borrow form', (
-    tester,
-  ) async {
-    final inventoryRepository = _StubInventoryRepository(const [
-      InventoryItem(
-        id: 9,
-        itemCode: 'RGV-009',
-        name: 'Portable Generator',
-        quantity: 2,
-      ),
-    ]);
+  testWidgets(
+    'inventory browser searches Supabase data and opens borrow form',
+    (tester) async {
+      final inventoryRepository = _StubInventoryRepository(const [
+        InventoryItem(
+          id: 9,
+          itemCode: 'RGV-009',
+          name: 'Portable Generator',
+          quantity: 2,
+        ),
+      ]);
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          Provider<InventoryRepository>.value(value: inventoryRepository),
-          Provider<BorrowRepository>.value(
-            value: BorrowRepository(FakeMobileApi()),
-          ),
-        ],
-        child: const MaterialApp(home: InventorySearchScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<InventoryRepository>.value(value: inventoryRepository),
+            Provider<BorrowRepository>.value(
+              value: BorrowRepository(FakeMobileApi()),
+            ),
+          ],
+          child: const MaterialApp(home: InventorySearchScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Portable Generator'), findsOneWidget);
-    expect(inventoryRepository.queries, ['']);
+      expect(find.text('Portable Generator'), findsOneWidget);
+      expect(inventoryRepository.queries, ['']);
 
-    await tester.enterText(find.byType(TextField), 'generator');
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
-    expect(inventoryRepository.queries, ['', 'generator']);
+      await tester.enterText(find.byType(TextField), 'generator');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(inventoryRepository.queries, ['', 'generator']);
 
-    await tester.tap(find.text('Portable Generator'));
-    await tester.pumpAndSettle();
-    expect(find.text('Request to Borrow'), findsOneWidget);
-  });
+      await tester.tap(find.text('Portable Generator'));
+      await tester.pumpAndSettle();
+      expect(find.text('Request to Borrow'), findsOneWidget);
+    },
+  );
 }
