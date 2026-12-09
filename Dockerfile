@@ -38,8 +38,6 @@ RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts --no-a
 
 COPY Backend/ .
 COPY --from=assets /Backend/public/build ./public/build
-COPY docs/api/openapi.yaml /var/www/docs/api/openapi.yaml
-COPY docs/openapi.yaml /var/www/docs/openapi.yaml
 
 RUN composer dump-autoload --no-dev --optimize \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
