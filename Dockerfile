@@ -24,7 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         postgresql-client \
         unzip \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install -j"$(nproc)" bcmath curl dom gd intl mbstring opcache pdo_pgsql simplexml xml xmlreader xmlwriter zip \
+    && docker-php-ext-install -j"$(nproc)" bcmath curl dom gd intl mbstring opcache pdo_pgsql simplexml xml xmlwriter zip \
+    && CFLAGS="${PHP_CFLAGS} -I/usr/src/php" docker-php-ext-install -j"$(nproc)" xmlreader \
     && sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
     && sed -ri 's/Listen 80/Listen 8080/' /etc/apache2/ports.conf \
     && sed -ri 's/:80>/:8080>/' /etc/apache2/sites-available/000-default.conf \
