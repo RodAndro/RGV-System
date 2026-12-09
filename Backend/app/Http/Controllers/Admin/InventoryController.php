@@ -76,13 +76,11 @@ class InventoryController extends Controller
             'item_code' => ['required', 'string', 'max:255', Rule::unique('inventories', 'item_code')->withoutTrashed()],
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'category_id' => 'required|exists:inventory_categories,id',
+            'category_id' => ['required', Rule::exists('inventory_categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'quantity' => 'required|integer|min:0',
             'unit' => 'required|string',
-            'unit_cost' => 'nullable|numeric|min:0',
             'status' => 'required|in:available,borrowed,maintenance,damaged',
             'condition' => 'required|in:new,good,fair,poor',
-            'location' => 'nullable|string',
             'low_stock_threshold' => 'required|integer|min:0',
             'date_added' => 'required|date',
         ]);
@@ -125,13 +123,11 @@ class InventoryController extends Controller
             'item_code' => ['required', 'string', 'max:255', Rule::unique('inventories', 'item_code')->ignore($inventory->id)->withoutTrashed()],
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'category_id' => 'required|exists:inventory_categories,id',
+            'category_id' => ['required', Rule::exists('inventory_categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'quantity' => 'required|integer|min:0',
             'unit' => 'required|string',
-            'unit_cost' => 'nullable|numeric|min:0',
             'status' => 'required|in:available,borrowed,maintenance,damaged',
             'condition' => 'required|in:new,good,fair,poor',
-            'location' => 'nullable|string',
             'low_stock_threshold' => 'required|integer|min:0',
             'date_added' => 'required|date',
         ]);
@@ -176,7 +172,7 @@ class InventoryController extends Controller
         $inventory = Inventory::with('category:id,name')->where('qr_token', $token)->firstOrFail();
         abort_unless(function_exists('imagecreatetruecolor'), 500, 'The GD extension is required to generate QR downloads.');
 
-        $matrix = Encoder::encode($inventory->qrUrl(), ErrorCorrectionLevel::H())->getMatrix();
+        $matrix = Encoder::encode($inventory->qrPayload(), ErrorCorrectionLevel::H())->getMatrix();
         $size = 600;
         $labelHeight = 92;
         $quietZone = 4;
@@ -320,7 +316,7 @@ class InventoryController extends Controller
             ->all();
         $categories = $categories ?: ['General'];
 
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Inventory');
         $sheet->fromArray($columns, null, 'A1');
@@ -342,29 +338,29 @@ class InventoryController extends Controller
         $conditionOptions = ['new', 'good', 'fair', 'poor'];
 
         foreach ($categories as $index => $category) {
-            $options->setCellValue('A' . ($index + 1), $category);
+            $options->setCellValue('A'.($index + 1), $category);
         }
         foreach ($statusOptions as $index => $status) {
-            $options->setCellValue('B' . ($index + 1), $status);
+            $options->setCellValue('B'.($index + 1), $status);
         }
         foreach ($conditionOptions as $index => $condition) {
-            $options->setCellValue('C' . ($index + 1), $condition);
+            $options->setCellValue('C'.($index + 1), $condition);
         }
 
         $spreadsheet->addNamedRange(new NamedRange(
             'InventoryCategories',
             $options,
-            '$A$1:$A$' . count($categories)
+            '$A$1:$A$'.count($categories)
         ));
         $spreadsheet->addNamedRange(new NamedRange(
             'InventoryStatuses',
             $options,
-            '$B$1:$B$' . count($statusOptions)
+            '$B$1:$B$'.count($statusOptions)
         ));
         $spreadsheet->addNamedRange(new NamedRange(
             'InventoryConditions',
             $options,
-            '$C$1:$C$' . count($conditionOptions)
+            '$C$1:$C$'.count($conditionOptions)
         ));
 
         $this->applyListValidation($sheet, 'E', '=InventoryCategories', false);
@@ -386,7 +382,7 @@ class InventoryController extends Controller
         string $formula,
         bool $showErrorMessage = true
     ): void {
-        $validation = (new DataValidation())
+        $validation = (new DataValidation)
             ->setType(DataValidation::TYPE_LIST)
             ->setErrorStyle(DataValidation::STYLE_STOP)
             ->setAllowBlank(false)
@@ -406,7 +402,7 @@ class InventoryController extends Controller
 
     private function applyQuantityValidation(Worksheet $sheet, string $column): void
     {
-        $validation = (new DataValidation())
+        $validation = (new DataValidation)
             ->setType(DataValidation::TYPE_WHOLE)
             ->setOperator(DataValidation::OPERATOR_GREATERTHANOREQUAL)
             ->setFormula1('0')
@@ -461,13 +457,10 @@ class InventoryController extends Controller
         $categories = InventoryCategory::active()->get();
 
         $unitMapping = [
-            'Electronics' => ['pcs', 'sets', 'boxes'],
-            'Software' => ['licenses', 'pcs', 'subscriptions'],
-            'Hardware' => ['pcs', 'boxes', 'kg'],
-            'Office Supplies' => ['pcs', 'boxes', 'reams', 'packets'],
+            'Official Materials' => ['pcs', 'boxes', 'reams', 'packets', 'kg', 'meters'],
             'Tools' => ['pcs', 'sets', 'boxes'],
-            'Materials' => ['kg', 'lbs', 'meters', 'boxes'],
-            'Chemicals' => ['liters', 'kg', 'bottles', 'containers'],
+            'Supplies' => ['pcs', 'boxes', 'reams', 'packets', 'bottles', 'containers', 'liters'],
+            'Equipment' => ['pcs', 'sets', 'boxes'],
         ];
 
         $result = [];

@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class SystemNotification extends Model
 {
-    use HasFactory;
+    use Archivable, HasFactory, SoftDeletes;
 
     protected $table = 'notifications';
 

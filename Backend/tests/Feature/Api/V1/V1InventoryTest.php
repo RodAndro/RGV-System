@@ -31,10 +31,9 @@ class V1InventoryTest extends TestCase
     {
         foreach ([
             'tools' => 'Tools',
-            'materials' => 'Materials',
-            'electrical' => 'Electrical',
-            'plumbing' => 'Plumbing',
-            'safety-equipment' => 'Safety Equipment',
+            'official-materials' => 'Official Materials',
+            'supplies' => 'Supplies',
+            'equipment' => 'Equipment',
         ] as $slug => $name) {
             InventoryCategory::firstOrCreate(
                 ['slug' => $slug],
@@ -200,7 +199,25 @@ class V1InventoryTest extends TestCase
         $this->getJson('/api/v1/inventory-categories')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'name', 'slug']], 'meta'])
-            ->assertJsonPath('meta.total', 6);
+            ->assertJsonPath('meta.total', 5);
+    }
+
+    public function test_inventory_cannot_be_assigned_to_a_trashed_category(): void
+    {
+        Sanctum::actingAs($this->createAdmin(), ['access']);
+        $category = InventoryCategory::create([
+            'name' => 'Legacy Category',
+            'slug' => 'legacy-category',
+            'is_active' => true,
+        ]);
+        $category->delete();
+
+        $this->postJson('/api/v1/inventories', $this->payload([
+            'category_id' => $category->id,
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR')
+            ->assertJsonFragment(['field' => 'category_id']);
     }
 
     /**

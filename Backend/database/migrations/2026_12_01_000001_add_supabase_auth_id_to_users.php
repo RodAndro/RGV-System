@@ -8,16 +8,31 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->uuid('supabase_auth_id')->nullable()->unique();
-        });
+        if (! Schema::hasColumn('users', 'supabase_auth_id')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->uuid('supabase_auth_id')->nullable();
+            });
+        }
+
+        if (! Schema::hasIndex('users', ['supabase_auth_id'], 'unique')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->unique('supabase_auth_id');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropUnique(['supabase_auth_id']);
-            $table->dropColumn('supabase_auth_id');
-        });
+        if (Schema::hasIndex('users', ['supabase_auth_id'], 'unique')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->dropUnique(['supabase_auth_id']);
+            });
+        }
+
+        if (Schema::hasColumn('users', 'supabase_auth_id')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->dropColumn('supabase_auth_id');
+            });
+        }
     }
 };

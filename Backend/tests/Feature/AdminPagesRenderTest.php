@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Inventory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\WithRoles;
@@ -45,11 +46,9 @@ class AdminPagesRenderTest extends TestCase
             'admin.audit.index',
             'admin.backups.index',
             'admin.backups.settings',
-            'admin.settings.index',
             'admin.trash.index',
             'admin.archives.index',
             'admin.import-export.index',
-            'admin.system-health',
         ];
 
         foreach ($pages as $route) {
@@ -61,6 +60,63 @@ class AdminPagesRenderTest extends TestCase
                 ->get(route($route))
                 ->assertSuccessful();
         }
+    }
+
+    public function test_inventory_forms_hide_and_ignore_unit_cost_and_storage_location(): void
+    {
+        $admin = $this->createAdmin();
+        $inventory = $this->createInventory([
+            'item_code' => 'INV-FORM-EXISTING',
+            'name' => 'Existing Item',
+            'unit_cost' => 12.50,
+            'location' => 'Storage A',
+        ]);
+
+        foreach ([
+            route('admin.inventories.create'),
+            route('admin.inventories.edit', $inventory),
+        ] as $url) {
+            $this->actingAs($admin)
+                ->get($url)
+                ->assertOk()
+                ->assertDontSee('Unit Cost')
+                ->assertDontSee('name="unit_cost"', false)
+                ->assertDontSee('Storage location')
+                ->assertDontSee('name="location"', false);
+        }
+
+        $payload = [
+            'item_code' => 'INV-FORM-NEW',
+            'name' => 'New Item',
+            'category_id' => $inventory->category_id,
+            'quantity' => 4,
+            'unit' => 'pcs',
+            'unit_cost' => 99.99,
+            'status' => 'available',
+            'condition' => 'new',
+            'location' => 'Forged Location',
+            'low_stock_threshold' => 2,
+            'date_added' => now()->toDateString(),
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.inventories.store'), $payload)
+            ->assertRedirect(route('admin.inventories.index'));
+
+        $created = Inventory::where('item_code', 'INV-FORM-NEW')->firstOrFail();
+        $this->assertNull($created->unit_cost);
+        $this->assertNull($created->location);
+
+        $this->put(route('admin.inventories.update', $inventory), [
+            ...$payload,
+            'item_code' => 'INV-FORM-EXISTING',
+            'name' => 'Existing Item',
+            'unit_cost' => 0,
+            'location' => 'Changed Location',
+        ])->assertRedirect(route('admin.inventories.index'));
+
+        $this->assertSame('12.50', $inventory->fresh()->unit_cost);
+        $this->assertSame('Storage A', $inventory->fresh()->location);
     }
 
     public function test_report_pages_do_not_emit_markup_before_the_doctype(): void

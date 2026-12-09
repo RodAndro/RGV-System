@@ -1,4 +1,10 @@
-{$APP_DOMAIN:localhost} {
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
 	encode zstd gzip
 
 	# ---------------------------------------------------------------------
@@ -24,7 +30,6 @@
 	#
 	#      /                      public welcome page
 	#      /booking, /track/*     public booking and tracking
-	#      /inventory/qr/{token}  public QR lookup
 	#      /login, /register, /forgot-password, /reset-password,
 	#      /verify-email, /confirm-password   Breeze auth screens
 	#      /dashboard             role-based redirect

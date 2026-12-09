@@ -7,12 +7,16 @@ use App\Models\Booking;
 use App\Models\BorrowRequest;
 use App\Models\Inventory;
 use App\Models\InventoryCategory;
+use App\Models\SystemNotification;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class TrashController extends Controller
 {
@@ -21,6 +25,8 @@ class TrashController extends Controller
         'borrow_request' => BorrowRequest::class,
         'inventory' => Inventory::class,
         'inventory_category' => InventoryCategory::class,
+        'notification' => SystemNotification::class,
+        'user_account' => User::class,
     ];
 
     public function index(Request $request)
@@ -68,7 +74,7 @@ class TrashController extends Controller
     public function restore(Request $request, string $type, int $id)
     {
         $modelClass = $this->models[$type] ?? null;
-        if (!$modelClass) {
+        if (! $modelClass) {
             return back()->with('error', 'Invalid record type.');
         }
 
@@ -82,7 +88,7 @@ class TrashController extends Controller
     public function archive(Request $request, string $type, int $id)
     {
         $modelClass = $this->models[$type] ?? null;
-        if (!$modelClass) {
+        if (! $modelClass) {
             return back()->with('error', 'Invalid record type.');
         }
 
@@ -95,10 +101,20 @@ class TrashController extends Controller
             ->with('success', 'Record archived successfully.');
     }
 
+    public function restoreSelected(Request $request)
+    {
+        return $this->processSelected($request, 'restore');
+    }
+
+    public function archiveSelected(Request $request)
+    {
+        return $this->processSelected($request, 'archive');
+    }
+
     public function unarchive(Request $request, string $type, int $id)
     {
         $modelClass = $this->models[$type] ?? null;
-        if (!$modelClass) {
+        if (! $modelClass) {
             return back()->with('error', 'Invalid record type.');
         }
 
@@ -121,8 +137,56 @@ class TrashController extends Controller
         return back()->with('error', 'Permanent deletion has been disabled.');
     }
 
+    private function processSelected(Request $request, string $action)
+    {
+        $recordTypes = implode('|', array_map(
+            static fn (string $type): string => preg_quote($type, '/'),
+            array_keys($this->models)
+        ));
+        $validated = $request->validate([
+            'records' => ['required', 'array', 'min:1', 'max:100'],
+            'records.*' => ['required', 'string', 'regex:/\A(?:'.$recordTypes.'):[1-9]\d*\z/'],
+            'filter' => ['nullable', Rule::in(array_merge(['all'], array_keys($this->models)))],
+        ]);
+
+        $selected = collect($validated['records'])
+            ->unique()
+            ->map(function (string $record) {
+                [$type, $id] = explode(':', $record, 2);
+
+                return ['type' => $type, 'id' => (int) $id];
+            })
+            ->values();
+
+        DB::transaction(function () use ($selected, $action) {
+            foreach ($selected as $record) {
+                $modelClass = $this->models[$record['type']];
+                $item = $modelClass::onlyTrashed()->notArchived()->findOrFail($record['id']);
+
+                if ($action === 'restore') {
+                    $item->forceFill(['archived_at' => null])->restore();
+
+                    continue;
+                }
+
+                $item->archiveRecord();
+            }
+        });
+
+        $this->forgetCounts();
+
+        $count = $selected->count();
+        $recordLabel = $count === 1 ? 'record' : 'records';
+        $verb = $action === 'restore' ? 'restored' : 'archived';
+        $route = $action === 'restore' ? 'admin.trash.index' : 'admin.archives.index';
+
+        return redirect()
+            ->route($route, ['type' => $validated['filter'] ?? 'all'])
+            ->with('success', "{$count} {$recordLabel} {$verb} successfully.");
+    }
+
     /**
-     * @param  callable(\Illuminate\Database\Eloquent\Builder): void  $scope
+     * @param  callable(Builder): void  $scope
      * @return array<string, int>
      */
     protected function counts(callable $scope, string $cacheKey): array
@@ -132,17 +196,23 @@ class TrashController extends Controller
             $borrowRequest = BorrowRequest::onlyTrashed();
             $inventory = Inventory::onlyTrashed();
             $inventoryCategory = InventoryCategory::onlyTrashed();
+            $notification = SystemNotification::onlyTrashed();
+            $user = User::onlyTrashed();
 
             $scope($booking);
             $scope($borrowRequest);
             $scope($inventory);
             $scope($inventoryCategory);
+            $scope($notification);
+            $scope($user);
 
             $counts = DB::query()
                 ->selectSub($booking->selectRaw('COUNT(*)'), 'bookings')
                 ->selectSub($borrowRequest->selectRaw('COUNT(*)'), 'borrow_requests')
                 ->selectSub($inventory->selectRaw('COUNT(*)'), 'inventories')
                 ->selectSub($inventoryCategory->selectRaw('COUNT(*)'), 'inventory_categories')
+                ->selectSub($notification->selectRaw('COUNT(*)'), 'notifications')
+                ->selectSub($user->selectRaw('COUNT(*)'), 'user_accounts')
                 ->first();
 
             $byType = [
@@ -150,6 +220,8 @@ class TrashController extends Controller
                 'Borrow Request' => (int) $counts->borrow_requests,
                 'Inventory' => (int) $counts->inventories,
                 'Inventory Category' => (int) $counts->inventory_categories,
+                'Notification' => (int) $counts->notifications,
+                'User Account' => (int) $counts->user_accounts,
             ];
 
             return ['All' => array_sum($byType)] + $byType;
@@ -157,7 +229,7 @@ class TrashController extends Controller
     }
 
     /**
-     * @return \Illuminate\Pagination\LengthAwarePaginator<int, array<string, mixed>>
+     * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     protected function combinedRecords(bool $archived)
     {
@@ -211,6 +283,8 @@ class TrashController extends Controller
             'borrow_request' => 'Borrow Request',
             'inventory' => 'Inventory',
             'inventory_category' => 'Inventory Category',
+            'notification' => 'Notification',
+            'user_account' => 'User Account',
         ];
 
         $title = match ($type) {
@@ -218,6 +292,8 @@ class TrashController extends Controller
             'borrow_request' => (string) $record->request_number,
             'inventory' => trim($record->item_code.' — '.$record->name, ' —'),
             'inventory_category' => (string) $record->name,
+            'notification' => (string) $record->title,
+            'user_account' => $record->name.' — '.$record->email,
             default => 'Record #'.$record->id,
         };
 

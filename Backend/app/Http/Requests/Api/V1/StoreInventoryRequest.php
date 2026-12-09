@@ -22,7 +22,11 @@ class StoreInventoryRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'category_id' => ['required', 'integer', 'exists:inventory_categories,id'],
+            'category_id' => [
+                'required',
+                'integer',
+                Rule::exists('inventory_categories', 'id')->where('is_active', true)->whereNull('deleted_at'),
+            ],
             'quantity' => ['required', 'integer', 'min:0'],
             'unit' => ['required', 'string', 'max:50'],
             'unit_cost' => ['nullable', 'numeric', 'min:0'],

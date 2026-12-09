@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
-use App\Models\Inventory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WithRoles;
 use Tests\TestCase;
@@ -38,7 +37,11 @@ class AdminTrashArchiveAllViewTest extends TestCase
             ->assertSee('INV-ALL-TRASH')
             ->assertSee('Trashed Drill')
             ->assertSee('Booking')
-            ->assertSee('Inventory');
+            ->assertSee('Inventory')
+            ->assertSee('Restore selected')
+            ->assertSee('Archive selected')
+            ->assertSee('Select all records on this page')
+            ->assertSee('name="records[]"', false);
 
         $this->actingAs($admin)
             ->get(route('admin.trash.index', ['type' => 'all']))

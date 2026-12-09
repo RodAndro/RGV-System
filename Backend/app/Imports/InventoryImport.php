@@ -12,19 +12,22 @@ use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
-class InventoryImport implements ToCollection, WithHeadingRow, WithChunkReading
+class InventoryImport implements ToCollection, WithChunkReading, WithHeadingRow
 {
     public function __construct(
         private readonly int $importLogId,
         private readonly string $duplicateStrategy = 'skip'
-    ) {
-    }
+    ) {}
 
     public function collection(Collection $rows): void
     {
         $log = ImportLog::findOrFail($this->importLogId);
         $errors = $log->errors ?? [];
         $log->increment('total_rows', $rows->count());
+        $categories = InventoryCategory::active()
+            ->get()
+            ->keyBy(fn (InventoryCategory $category) => Str::lower(trim($category->name)));
+        $categoryNames = $categories->pluck('name')->implode(', ');
 
         foreach ($rows as $index => $row) {
             $data = $this->normalizeRow($row->toArray());
@@ -51,13 +54,22 @@ class InventoryImport implements ToCollection, WithHeadingRow, WithChunkReading
                 ];
                 $log->increment('failed_rows');
                 $log->increment('processed_rows');
+
                 continue;
             }
 
-            $category = InventoryCategory::firstOrCreate(
-                ['slug' => Str::slug($data['category'])],
-                ['name' => $data['category'], 'is_active' => true]
-            );
+            $category = $categories->get(Str::lower(trim($data['category'])));
+            if (! $category) {
+                $errors[] = [
+                    'row' => $log->processed_rows + $index + 2,
+                    'item_code' => $data['item_code'],
+                    'errors' => ['Category must match an active category: '.$categoryNames.'.'],
+                ];
+                $log->increment('failed_rows');
+                $log->increment('processed_rows');
+
+                continue;
+            }
 
             $payload = [
                 'item_code' => $data['item_code'],

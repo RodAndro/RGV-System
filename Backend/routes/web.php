@@ -10,10 +10,8 @@ use App\Http\Controllers\Admin\ImportExportController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\TrashController;
 use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\AiReportController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\Employee\BookingController as EmployeeBookingController;
 use App\Http\Controllers\Employee\BorrowRequestController;
@@ -42,11 +40,6 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::get('/api/locations/cities', [LocationController::class, 'cities'])->name('locations.cities');
     Route::get('/api/locations/barangays', [LocationController::class, 'barangays'])->name('locations.barangays');
 });
-
-// Inventory QR lookup — resolves the item from its immutable QR token only.
-Route::get('/inventory/qr/{token}', [PublicController::class, 'qrLookup'])
-    ->where('token', 'QR-[A-Z0-9]{32}')
-    ->name('inventory.qr.show');
 
 // Reports chatbot is restricted to administrators and rate limited.
 Route::post('/api/chatbot/query', [ChatbotController::class, 'query'])
@@ -196,10 +189,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::put('/backups/settings', [BackupController::class, 'updateSettings'])->name('backups.settings.update');
 
     // Settings
-    Route::get('/system-health', fn () => view('admin.system-health'))->name('system-health');
-    Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
-    Route::post('/settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('/trash', [TrashController::class, 'index'])->name('trash.index');
+    Route::post('/trash/restore-selected', [TrashController::class, 'restoreSelected'])->name('trash.restore-selected');
+    Route::post('/trash/archive-selected', [TrashController::class, 'archiveSelected'])->name('trash.archive-selected');
     Route::post('/trash/{type}/{id}/restore', [TrashController::class, 'restore'])->name('trash.restore');
     Route::post('/trash/{type}/{id}/archive', [TrashController::class, 'archive'])->name('trash.archive');
     Route::delete('/trash/{type}/force-delete', [TrashController::class, 'forceDeleteSelected'])->name('trash.force-delete-selected');
@@ -210,10 +202,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/archives/{type}/{id}/restore', [TrashController::class, 'restore'])->name('archives.restore');
     Route::post('/archives/{type}/{id}/unarchive', [TrashController::class, 'unarchive'])->name('archives.unarchive');
 
-    // AI Reports
-    Route::get('/ai/insights', [AiReportController::class, 'generateInsights'])->name('ai.insights');
-    Route::get('/ai/forecast', [AiReportController::class, 'generateBookingForecast'])->name('ai.forecast');
-    Route::get('/ai/inventory-recommendations', [AiReportController::class, 'generateInventoryRecommendations'])->name('ai.inventory-recommendations');
 });
 
 Route::post('/admin/impersonation/stop', [ImpersonationController::class, 'stop'])

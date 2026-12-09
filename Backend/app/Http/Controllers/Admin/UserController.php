@@ -210,13 +210,15 @@ class UserController extends Controller
 
         if ($user->supabase_auth_id !== null) {
             try {
-                $supabaseAuth->deleteUser($user->supabase_auth_id);
+                $supabaseAuth->syncUser($user, isActive: false);
             } catch (SupabaseAuthSyncException $exception) {
                 return back()->with('error', $exception->getMessage());
             }
         }
 
         $name = $user->name;
+        $user->tokens()->delete();
+        DB::table('sessions')->where('user_id', $user->id)->delete();
         $user->delete();
 
         return redirect()->route('admin.users.index')

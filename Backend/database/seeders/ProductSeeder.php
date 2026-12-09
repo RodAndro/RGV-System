@@ -11,7 +11,7 @@ class ProductSeeder extends Seeder
     public function run(): void
     {
         $categories = InventoryCategory::query()
-            ->whereIn('slug', ['tools', 'materials'])
+            ->whereIn('slug', ['tools', 'official-materials'])
             ->get()
             ->keyBy('slug');
 
@@ -23,8 +23,8 @@ class ProductSeeder extends Seeder
             ['RGV-004', 'Cordless Tile Vibration Machine', 'INGCO', 'tools', 2, 'unit'],
             ['RGV-005', 'Concrete Vibrator', null, 'tools', 2, 'unit'],
             ['RGV-006', 'Plate Compactor', null, 'tools', 1, 'unit'],
-            ['RGV-007', 'Rebar 16mm G.40', null, 'materials', 200, 'pcs'],
-            ['RGV-008', 'Rebar 10mm G.40', null, 'materials', 300, 'pcs'],
+            ['RGV-007', 'Rebar 16mm G.40', null, 'official-materials', 200, 'pcs'],
+            ['RGV-008', 'Rebar 10mm G.40', null, 'official-materials', 300, 'pcs'],
             ['RGV-009', 'Handheld Jackhammer', 'INGCO', 'tools', 1, 'unit'],
             ['RGV-010', 'Jackhammer', 'Makita', 'tools', 1, 'unit'],
             ['RGV-011', 'Round Shovel', null, 'tools', 5, 'pcs'],

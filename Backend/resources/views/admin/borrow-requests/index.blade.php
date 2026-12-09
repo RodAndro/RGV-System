@@ -110,7 +110,7 @@
                     <table class="w-full border-collapse">
                         <thead class="bg-gradient-to-r from-[#eff6ff] to-white dark:from-gray-800 dark:to-gray-900">
                             <tr>
-                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 border-b border-r border-gray-200 dark:border-gray-700">Request #</th>
+                                <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 border-b border-r border-gray-200 dark:border-gray-700">Borrow Request #</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 border-b border-r border-gray-200 dark:border-gray-700">Employee</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 border-b border-r border-gray-200 dark:border-gray-700">Items</th>
                                 <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 border-b border-r border-gray-200 dark:border-gray-700">Borrow Date</th>
@@ -124,7 +124,9 @@
                                 <tr class="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
                                     <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 font-medium text-xs text-[#2563eb]">{{ $request->request_number }}</td>
                                     <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-800 dark:text-gray-100">{{ $request->employee?->name ?? 'N/A' }}</td>
-                                    <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">{{ $request->borrowItems->count() }} items</td>
+                                    <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">
+                                        {{ $request->borrowItems->count() }} {{ \Illuminate\Support\Str::plural('item', $request->borrowItems->count()) }}
+                                    </td>
                                     <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">{{ $request->borrow_date->format('M d, Y') }}</td>
                                     <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-400">{{ $request->due_date->format('M d, Y') }}</td>
                                     <td class="px-4 py-3 border-b border-r border-gray-100 dark:border-gray-700">
@@ -143,8 +145,9 @@
                                         @endif
                                     </td>
                                     <td class="px-4 py-3 border-b border-gray-100 dark:border-gray-700 text-sm">
-                                        <a href="{{ route('admin.borrow-requests.show', $request) }}" class="w-8 h-8 bg-[#eff6ff] text-[#2563eb] rounded-lg inline-flex items-center justify-center hover:bg-[#dbeafe] transition-colors mr-2" title="View">
-                                            <i class="fas fa-eye"></i>
+                                        <a href="{{ route('admin.borrow-requests.show', $request) }}" class="w-8 h-8 bg-[#eff6ff] text-[#2563eb] rounded-lg inline-flex items-center justify-center hover:bg-[#dbeafe] transition-colors mr-2" title="View borrow request details" aria-label="View borrow request {{ $request->request_number }}">
+                                            <i class="fas fa-eye" aria-hidden="true"></i>
+                                            <span class="sr-only">View borrow request details</span>
                                         </a>
                                         @if($request->status == 'pending')
                                             <button type="button" @click="$dispatch('open-modal', 'approve-borrow-request-{{ $request->id }}')" class="w-9 h-9 bg-[#eff6ff] text-[#2563eb] rounded-lg inline-flex items-center justify-center hover:bg-[#dbeafe] transition-colors mr-2" title="Approve">

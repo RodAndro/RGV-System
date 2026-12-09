@@ -2,9 +2,8 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\InventoryCategory;
+use Illuminate\Database\Seeder;
 
 class CategorySeeder extends Seeder
 {
@@ -12,38 +11,31 @@ class CategorySeeder extends Seeder
     {
         $categories = [
             [
+                'name' => 'Official Materials',
+                'slug' => 'official-materials',
+                'description' => 'Approved materials used in service operations.',
+                'icon' => 'file-lines',
+                'is_active' => true,
+            ],
+            [
                 'name' => 'Tools',
                 'slug' => 'tools',
-                'description' => 'Hand tools and power tools used for construction, maintenance and industrial work.',
+                'description' => 'Hand and power tools used for service work.',
                 'icon' => 'wrench',
                 'is_active' => true,
             ],
             [
-                'name' => 'Materials',
-                'slug' => 'materials',
-                'description' => 'Construction materials and consumables for building, finishing and repairs.',
+                'name' => 'Supplies',
+                'slug' => 'supplies',
+                'description' => 'Consumable and replenishable materials used in daily operations.',
                 'icon' => 'boxes-stacked',
                 'is_active' => true,
             ],
             [
-                'name' => 'Electrical',
-                'slug' => 'electrical',
-                'description' => 'Electrical supplies, cabling and devices for installation and service work.',
-                'icon' => 'bolt',
-                'is_active' => true,
-            ],
-            [
-                'name' => 'Plumbing',
-                'slug' => 'plumbing',
-                'description' => 'Plumbing fixtures, fittings and repair tools for water systems.',
-                'icon' => 'faucet',
-                'is_active' => true,
-            ],
-            [
-                'name' => 'Safety Equipment',
-                'slug' => 'safety-equipment',
-                'description' => 'Personal protective equipment and safety gear for job sites.',
-                'icon' => 'shield-check',
+                'name' => 'Equipment',
+                'slug' => 'equipment',
+                'description' => 'Durable equipment and machinery used to deliver services.',
+                'icon' => 'gear',
                 'is_active' => true,
             ],
         ];

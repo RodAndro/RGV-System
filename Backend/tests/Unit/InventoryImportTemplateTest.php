@@ -139,4 +139,22 @@ class InventoryImportTemplateTest extends TestCase
         $this->assertSame('Impact Wrench', $data['name']);
         $this->assertSame('3', $data['quantity']);
     }
+
+    public function test_import_preview_rejects_categories_outside_the_active_catalogue(): void
+    {
+        $controller = app(ImportExportController::class);
+        $normalize = new \ReflectionMethod($controller, 'normalizePreviewRow');
+        $validate = new \ReflectionMethod($controller, 'validatePreviewRow');
+        $data = $normalize->invoke($controller, [
+            'Item Code' => 'RGV-100',
+            'Tool name' => 'Unlisted Item',
+            'Category' => 'Custom Category',
+            'Qty.' => '3',
+        ]);
+
+        $this->assertSame(
+            ['Category must match an active inventory category'],
+            $validate->invoke($controller, $data, 'inventory'),
+        );
+    }
 }

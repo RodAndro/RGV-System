@@ -598,6 +598,88 @@ begin
 end;
 $$;
 
+-- Mobile borrow requests bypass Laravel's notification service.
+create or replace function public.notify_admins_of_mobile_borrow_request()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_auth_user_id uuid;
+    v_employee_id bigint;
+    v_employee_name text;
+begin
+    v_auth_user_id := coalesce(
+        nullif(current_setting('request.jwt.claim.sub', true), ''),
+        nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'
+    )::uuid;
+    if v_auth_user_id is null then
+        return new;
+    end if;
+
+    select employee.id, employee.name
+    into v_employee_id, v_employee_name
+    from public.users as employee
+    where employee.supabase_auth_id = v_auth_user_id
+      and employee.is_active = true
+      and employee.deleted_at is null
+      and exists (
+          select 1
+          from public.model_has_roles as assignment
+          join public.roles as assigned_role on assigned_role.id = assignment.role_id
+          where assignment.model_id = employee.id
+            and assignment.model_type = 'App\Models\User'
+            and assigned_role.name = 'employee'
+            and assigned_role.guard_name = 'web'
+      )
+    limit 1;
+
+    if v_employee_id is null or new.employee_id <> v_employee_id then
+        return new;
+    end if;
+
+    insert into public.notifications (
+        user_id, type, title, message, link, is_read, created_at, updated_at
+    )
+    select
+        admin.id,
+        'borrow_request',
+        'New Borrow Request Received',
+        'New borrow request from ' || v_employee_name || ' for ' ||
+            to_char(new.borrow_date, 'Mon DD, YYYY'),
+        '/admin/borrow-requests/' || new.id::text,
+        false,
+        now(),
+        now()
+    from public.users as admin
+    join public.model_has_roles as assignment on assignment.model_id = admin.id
+    join public.roles as assigned_role on assigned_role.id = assignment.role_id
+    where assignment.model_type = 'App\Models\User'
+      and assigned_role.name = 'admin'
+      and assigned_role.guard_name = 'web'
+      and admin.is_active = true
+      and admin.deleted_at is null
+      and not exists (
+          select 1
+          from public.notification_preferences as preference
+          where preference.user_id = admin.id
+            and preference.type = 'borrow_request'
+            and preference.in_app_enabled = false
+      );
+
+    return new;
+end;
+$$;
+
+revoke all on function public.notify_admins_of_mobile_borrow_request() from public;
+
+drop trigger if exists notify_admins_of_mobile_borrow_request
+    on public.borrow_requests;
+create trigger notify_admins_of_mobile_borrow_request
+    after insert on public.borrow_requests
+    for each row execute function public.notify_admins_of_mobile_borrow_request();
+
 create or replace function public.mobile_cancel_borrow_request(p_request_id bigint)
 returns jsonb
 language plpgsql

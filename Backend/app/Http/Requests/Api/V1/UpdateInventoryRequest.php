@@ -24,7 +24,12 @@ class UpdateInventoryRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'brand' => ['sometimes', 'nullable', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string'],
-            'category_id' => ['sometimes', 'required', 'integer', 'exists:inventory_categories,id'],
+            'category_id' => [
+                'sometimes',
+                'required',
+                'integer',
+                Rule::exists('inventory_categories', 'id')->where('is_active', true)->whereNull('deleted_at'),
+            ],
             'quantity' => ['sometimes', 'required', 'integer', 'min:0'],
             'unit' => ['sometimes', 'required', 'string', 'max:50'],
             'unit_cost' => ['sometimes', 'nullable', 'numeric', 'min:0'],

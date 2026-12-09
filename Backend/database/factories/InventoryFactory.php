@@ -28,7 +28,7 @@ class InventoryFactory extends Factory
                 ['name' => 'Hand Saw 22"', 'unit' => 'pcs', 'price_min' => 20, 'price_max' => 42],
                 ['name' => 'Socket Wrench Set 1/2"', 'unit' => 'set', 'price_min' => 68, 'price_max' => 145],
             ],
-            'materials' => [
+            'official-materials' => [
                 ['name' => 'Portland Cement 50kg', 'unit' => 'bag', 'price_min' => 6, 'price_max' => 12],
                 ['name' => 'Ready Mix Concrete 25kg', 'unit' => 'bag', 'price_min' => 14, 'price_max' => 24],
                 ['name' => 'Gravel 20mm', 'unit' => 'bag', 'price_min' => 3, 'price_max' => 7],
@@ -40,7 +40,7 @@ class InventoryFactory extends Factory
                 ['name' => 'Ceramic Tile 300x300mm', 'unit' => 'box', 'price_min' => 12, 'price_max' => 25],
                 ['name' => 'Epoxy Primer 4L', 'unit' => 'liter', 'price_min' => 48, 'price_max' => 92],
             ],
-            'electrical' => [
+            'supplies' => [
                 ['name' => 'Circuit Breaker 20A', 'unit' => 'pcs', 'price_min' => 12, 'price_max' => 26],
                 ['name' => 'Electrical Tape 3/4"', 'unit' => 'roll', 'price_min' => 2, 'price_max' => 5],
                 ['name' => 'Wire Stripper', 'unit' => 'pcs', 'price_min' => 18, 'price_max' => 38],
@@ -51,8 +51,6 @@ class InventoryFactory extends Factory
                 ['name' => 'LED Bulb 9W', 'unit' => 'pcs', 'price_min' => 3, 'price_max' => 8],
                 ['name' => 'Panel Board 12-circuit', 'unit' => 'pcs', 'price_min' => 120, 'price_max' => 260],
                 ['name' => 'Conduit Pipe 3/4"', 'unit' => 'meter', 'price_min' => 1.80, 'price_max' => 3.50],
-            ],
-            'plumbing' => [
                 ['name' => 'Basin Wrench', 'unit' => 'pcs', 'price_min' => 16, 'price_max' => 38],
                 ['name' => 'Pipe Cutter 1-2"', 'unit' => 'pcs', 'price_min' => 18, 'price_max' => 42],
                 ['name' => 'Pipe Wrench 14"', 'unit' => 'pcs', 'price_min' => 26, 'price_max' => 55],
@@ -64,7 +62,7 @@ class InventoryFactory extends Factory
                 ['name' => 'Faucet Single Handle', 'unit' => 'pcs', 'price_min' => 45, 'price_max' => 95],
                 ['name' => 'Thread Seal Tape', 'unit' => 'roll', 'price_min' => 2, 'price_max' => 5],
             ],
-            'safety-equipment' => [
+            'equipment' => [
                 ['name' => 'Hard Hat ANSI', 'unit' => 'pcs', 'price_min' => 18, 'price_max' => 42],
                 ['name' => 'Safety Glasses Clear', 'unit' => 'pcs', 'price_min' => 8, 'price_max' => 18],
                 ['name' => 'Safety Harness Full-body', 'unit' => 'pcs', 'price_min' => 95, 'price_max' => 195],
@@ -83,7 +81,7 @@ class InventoryFactory extends Factory
         $item = fake()->randomElement($itemsByCategory[$categorySlug]);
 
         return [
-            'item_code' => 'RGV-' . strtoupper(fake()->unique()->bothify('???###')),
+            'item_code' => 'RGV-'.strtoupper(fake()->unique()->bothify('???###')),
             'name' => $item['name'],
             'description' => fake()->sentence(12),
             'category_id' => $category->id,

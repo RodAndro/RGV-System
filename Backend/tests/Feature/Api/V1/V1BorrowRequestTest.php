@@ -21,7 +21,12 @@ class V1BorrowRequestTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->ensureRoles();
 
-        foreach (['tools' => 'Tools', 'materials' => 'Materials', 'electrical' => 'Electrical', 'plumbing' => 'Plumbing', 'safety-equipment' => 'Safety Equipment'] as $slug => $name) {
+        foreach ([
+            'official-materials' => 'Official Materials',
+            'tools' => 'Tools',
+            'supplies' => 'Supplies',
+            'equipment' => 'Equipment',
+        ] as $slug => $name) {
             InventoryCategory::firstOrCreate(['slug' => $slug], ['name' => $name, 'is_active' => true]);
         }
     }

@@ -1,12 +1,10 @@
 <?php
 
-use App\Http\Controllers\Api\InventoryController;
 use App\Http\Controllers\Api\Mobile\AuthController as MobileAuthController;
 use App\Http\Controllers\Api\Mobile\BorrowRequestController as MobileBorrowRequestController;
 use App\Http\Controllers\Api\Mobile\DashboardController as MobileDashboardController;
 use App\Http\Controllers\Api\Mobile\InventoryController as MobileInventoryController;
 use App\Http\Controllers\Api\Mobile\ProfileController as MobileProfileController;
-use App\Http\Controllers\Api\V1\AiInsightController as V1AiInsightController;
 use App\Http\Controllers\Api\V1\AuthController as V1AuthController;
 use App\Http\Controllers\Api\V1\BookingController as V1BookingController;
 use App\Http\Controllers\Api\V1\BorrowRequestController as V1BorrowRequestController;
@@ -109,10 +107,6 @@ HTML;
     ]);
 })->name('api.docs');
 
-Route::middleware(['api.rate:public', 'camel.json'])->group(function () {
-    Route::get('/inventories', [InventoryController::class, 'index']);
-});
-
 Route::prefix('v1/mobile')->group(function () {
     Route::post('/auth/login', [MobileAuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/auth/mfa/verify', [MobileAuthController::class, 'verifyMfa'])->middleware('auth:sanctum');
@@ -180,12 +174,6 @@ Route::prefix('v1')->group(function () {
             Route::get('/bookings', [V1BookingController::class, 'index'])->name('api.v1.bookings.index');
             Route::get('/bookings/{booking}', [V1BookingController::class, 'show'])->name('api.v1.bookings.show');
 
-            // AI integration (T1-T6). Reachable only through the API, so the
-            // client never holds model files or service keys (T2).
-            Route::get('/ai/insights', [V1AiInsightController::class, 'insights'])->name('api.v1.ai.insights');
-            Route::get('/ai/forecast', [V1AiInsightController::class, 'forecast'])->name('api.v1.ai.forecast');
-            Route::get('/ai/inventory-recommendations', [V1AiInsightController::class, 'inventoryRecommendations'])
-                ->name('api.v1.ai.inventory-recommendations');
         });
     });
 });

@@ -48,7 +48,7 @@ class MobileInventoryTest extends TestCase
             ->assertJsonPath('item.name', 'Handheld Jackhammer');
     }
 
-    public function test_lookup_resolves_generated_qr_url(): void
+    public function test_lookup_resolves_the_generated_qr_payload(): void
     {
         $employee = $this->createEmployee();
         $inventory = $this->createInventory([
@@ -58,7 +58,7 @@ class MobileInventoryTest extends TestCase
 
         Sanctum::actingAs($employee, ['employee']);
 
-        $this->getJson('/api/v1/mobile/inventory/lookup?code='.urlencode($inventory->qrUrl()))
+        $this->getJson('/api/v1/mobile/inventory/lookup?code='.urlencode($inventory->qrPayload()))
             ->assertOk()
             ->assertJsonPath('item.id', $inventory->id)
             ->assertJsonPath('item.item_code', 'RGV-010');

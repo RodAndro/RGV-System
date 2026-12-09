@@ -54,5 +54,9 @@
     .signature-section { margin-top: 40px; padding-top: 20px; border-top: 2px solid #2563eb; }
     .signature-line { border-bottom: 1px solid #000; margin-bottom: 5px; min-height: 40px; }
     .signature-label { font-size: 10px; color: #888; text-align: center; }
+    .signature-approval-section { page-break-inside: avoid; }
+    .signature-approval-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 15px; page-break-inside: avoid; }
+    .signature-approval-table td { width: 50%; border: 0; padding: 0 24px; vertical-align: bottom; }
+    .signature-role { font-size: 11px; font-weight: bold; color: #374151; text-align: center; }
     .total-row { text-align: center; margin-top: 20px; color: #666; font-weight: bold; }
 </style>

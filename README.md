@@ -17,7 +17,6 @@ AI assistant.
 
 **Public (no account)**
 
-- Browse available inventory and resolve a physical item from its printed QR code.
 - Submit a service booking and track it by reference number.
 
 **Employee** (`employee` role)
@@ -32,7 +31,6 @@ AI assistant.
 - Full CRUD over inventory items and borrow requests through the REST API.
 - Approve, reject, and complete borrow requests and bookings.
 - User management, reports, audit log, backups, import/export.
-- AI-assisted insights over aggregated report data, with a deterministic fallback.
 
 Role checks are enforced **on the server** for every protected endpoint. The client only decides
 which controls to render.
@@ -166,6 +164,35 @@ project. CI also runs migrations and seeders against an isolated PostgreSQL serv
 
 ## Deployment
 
+### Public deployment with Cloudflare Tunnel
+
+The Compose stack includes an opt-in `cloudflared` service. In Cloudflare Zero Trust,
+create a tunnel, add a public hostname, and set its service to `http://caddy:80`.
+`caddy` is the proxy's service name on the private Compose network; do not forward
+the tunnel to `localhost` or expose port 80/443 to the internet.
+
+On the deployment host:
+
+1. Copy `.env.example` to `.env` and `Backend/.env.example` to `Backend/.env`.
+2. In the root `.env`, set `APP_ENV=production` and `APP_DEBUG=false`, set
+   `APP_DOMAIN` to the public hostname, set `APP_URL` and
+   `FRONTEND_URL` to `https://<public-hostname>`, and set `TUNNEL_TOKEN` to the
+   tunnel token from Cloudflare. Keep the token private.
+3. Configure `Backend/.env` with the production `APP_KEY`, Supabase/database
+   credentials, and other required production settings. Do not use the example
+   credentials in production.
+4. Start the stack with the tunnel profile:
+
+   ```bash
+   docker compose --profile tunnel up -d --build
+   ```
+
+Cloudflare provides public HTTPS; Caddy accepts the forwarded HTTP traffic only
+inside Docker. The host's port 80 binding is limited to loopback for local checks.
+The deployment workflow also starts the tunnel profile; its host must have
+`TUNNEL_TOKEN` in the root `.env`, the tunnel's public-hostname route configured,
+and `APP_DOMAIN` set in the GitHub production environment.
+
 Every merge to `main` triggers `.github/workflows/ci-cd.yml`:
 
 1. `backend` — PHP syntax, Pint on the API modules, PHPUnit with a 60% coverage gate.
@@ -203,6 +230,7 @@ Sample data only. Created by `php artisan db:seed` when the `DEMO_*` variables a
 
 | Document | Location |
 |---|---|
+| System features and database guide | [PDF](docs/RGV-System-Features-and-Database-Guide.pdf); [editable source](docs/RGV-System-Features-and-Database-Guide.md) |
 | System documentation (D1) | [docs/01-system-documentation](docs/01-system-documentation) |
 | User manual (D2) | [docs/02-user-manual](docs/02-user-manual) |
 | API reference (D3) | [docs/03-api/openapi.yaml](docs/03-api/openapi.yaml) |

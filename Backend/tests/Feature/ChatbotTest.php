@@ -48,35 +48,6 @@ class ChatbotTest extends TestCase
         ]);
     }
 
-    public function test_ai_report_endpoints_use_aggregated_database_results(): void
-    {
-        $this->instance(OllamaService::class, new class extends OllamaService
-        {
-            public function __construct() {}
-
-            public function generateText(string $prompt, ?string $model = null, ?string $systemPrompt = null): array
-            {
-                return ['success' => true, 'text' => 'Mocked report'];
-            }
-        });
-
-        $this->actingAs($this->createAdmin());
-
-        $this->getJson(route('admin.ai.insights'))
-            ->assertOk()
-            ->assertJsonPath('data.total_bookings', 0)
-            ->assertJsonPath('data.total_inventory', 0)
-            ->assertJsonPath('data.total_borrow_requests', 0);
-
-        $this->getJson(route('admin.ai.forecast'))
-            ->assertOk()
-            ->assertJsonPath('historical_data', []);
-
-        $this->getJson(route('admin.ai.inventory-recommendations'))
-            ->assertOk()
-            ->assertJsonPath('inventory_data', []);
-    }
-
     public function test_chatbot_requires_authentication(): void
     {
         $response = $this->postJson('/api/chatbot/query', [

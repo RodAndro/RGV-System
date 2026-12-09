@@ -15,7 +15,7 @@ import { InventoryListPage } from '../pages/InventoryListPage';
 const categories = {
   data: [
     { id: 1, name: 'Tools', slug: 'tools', description: null, is_active: true },
-    { id: 2, name: 'Electrical', slug: 'electrical', description: null, is_active: true },
+    { id: 2, name: 'Supplies', slug: 'supplies', description: null, is_active: true },
   ],
   meta: { page: 1, limit: 100, total: 2, total_pages: 1 },
 };

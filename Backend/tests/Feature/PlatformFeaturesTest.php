@@ -5,9 +5,8 @@ namespace Tests\Feature;
 use App\Jobs\ProcessInventoryImport;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Inventory;
-use App\Models\InventoryCategory;
 use App\Models\NotificationPreference;
+use App\Models\SystemNotification;
 use App\Models\User;
 use App\Notifications\BookingAssigned;
 use App\Notifications\LowStockAlert;
@@ -282,12 +281,6 @@ class PlatformFeaturesTest extends TestCase
             $this->assertSame(['mail'], $notification->via($admin));
             $this->assertSame(['database'], $notification->via($employee));
 
-            $this->actingAs($admin);
-            $settings = $this->get(route('admin.settings.index'))
-                ->assertOk()
-                ->viewData('settings');
-            $this->assertTrue($settings['notifications']['email_enabled']);
-
             $this->actingAs($employee)
                 ->put(route('profile.notification-preferences.update'), [
                     'preferences' => [[
@@ -316,11 +309,6 @@ class PlatformFeaturesTest extends TestCase
             $this->assertSame([], $notification->via($admin));
             $this->assertSame([], $notification->via($employee));
 
-            $this->actingAs($admin);
-            $settings = $this->get(route('admin.settings.index'))
-                ->assertOk()
-                ->viewData('settings');
-            $this->assertFalse($settings['notifications']['email_enabled']);
         } finally {
             $originalValue === false
                 ? putenv('NOTIFICATION_EMAIL_ENABLED')
@@ -630,7 +618,7 @@ class PlatformFeaturesTest extends TestCase
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->id]);
     }
 
-    public function test_deleting_employee_removes_the_local_account_without_external_auth(): void
+    public function test_deleting_employee_moves_the_account_to_trash_without_external_auth(): void
     {
         $admin = $this->createAdmin(['password' => 'AdminPassword123!']);
         $employee = $this->createEmployee(['is_active' => false]);
@@ -639,29 +627,47 @@ class PlatformFeaturesTest extends TestCase
             ->delete(route('admin.users.destroy', $employee), ['password' => 'AdminPassword123!'])
             ->assertRedirect(route('admin.users.index'));
 
-        $this->assertDatabaseMissing('users', ['id' => $employee->id]);
+        $this->assertSoftDeleted('users', ['id' => $employee->id]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.trash.index', ['type' => 'user_account']))
+            ->assertOk()
+            ->assertSee($employee->email);
+
+        $this->post(route('admin.trash.restore', [
+            'type' => 'user_account',
+            'id' => $employee->id,
+        ]))->assertRedirect();
+
+        $this->assertNotSoftDeleted('users', ['id' => $employee->id]);
+        $this->assertFalse($employee->fresh()->is_active);
     }
 
-    public function test_api_rate_limit_returns_custom_429_response(): void
+    public function test_deleted_notifications_are_available_in_admin_trash(): void
     {
-        $category = InventoryCategory::create([
-            'name' => 'Tools',
-            'slug' => 'tools',
-            'is_active' => true,
+        $admin = $this->createAdmin();
+        $notification = SystemNotification::create([
+            'user_id' => $admin->id,
+            'type' => 'system',
+            'title' => 'Trash test notification',
+            'message' => 'This notification should be recoverable.',
         ]);
 
-        Inventory::factory()->create(['category_id' => $category->id]);
+        $this->actingAs($admin)
+            ->delete(route('admin.notifications.destroy', $notification->id))
+            ->assertRedirect();
 
-        for ($i = 0; $i < 5; $i++) {
-            $this->getJson('/api/inventories')->assertOk();
-        }
+        $this->assertSoftDeleted('notifications', ['id' => $notification->id]);
 
-        $this->getJson('/api/inventories')
-            ->assertStatus(429)
-            ->assertHeader('Retry-After')
-            ->assertJson([
-                'message' => 'Too many requests.',
-                'tier' => 'public',
-            ]);
+        $this->get(route('admin.trash.index', ['type' => 'notification']))
+            ->assertOk()
+            ->assertSee('Trash test notification');
+
+        $this->post(route('admin.trash.restore', [
+            'type' => 'notification',
+            'id' => $notification->id,
+        ]))->assertRedirect();
+
+        $this->assertNotSoftDeleted('notifications', ['id' => $notification->id]);
     }
 }

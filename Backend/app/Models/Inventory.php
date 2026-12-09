@@ -71,9 +71,9 @@ class Inventory extends Model
         return $token;
     }
 
-    public function qrUrl(): string
+    public function qrPayload(): string
     {
-        return route('inventory.qr.show', ['token' => $this->qr_token]);
+        return $this->qr_token;
     }
 
     public function category()

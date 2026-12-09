@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
+use App\Models\BorrowRequest;
 use App\Models\NotificationPreference;
 use App\Models\User;
 use App\Notifications\BookingAssigned;
@@ -149,7 +150,7 @@ class AdminRequestIndicatorsTest extends TestCase
             ->post(route('admin.notifications.clear-all'))
             ->assertRedirect();
 
-        $this->assertDatabaseMissing('notifications', ['id' => $adminNotification->id]);
+        $this->assertSoftDeleted('notifications', ['id' => $adminNotification->id]);
         $this->assertDatabaseHas('notifications', ['id' => $employeeNotification->id]);
     }
 
@@ -203,7 +204,9 @@ class AdminRequestIndicatorsTest extends TestCase
             ->getJson(route('admin.notifications.unread-count'))
             ->assertOk()
             ->assertJsonPath('request_updates.work_request', true)
-            ->assertJsonPath('request_updates.borrow_request', true);
+            ->assertJsonPath('request_updates.borrow_request', true)
+            ->assertJsonPath('request_updates.work_request_count', 1)
+            ->assertJsonPath('request_updates.borrow_request_count', 1);
 
         $this->get(route('admin.bookings.index'))->assertOk();
         $this->assertNotNull($workRequestNotification->fresh()->read_at);
@@ -211,14 +214,44 @@ class AdminRequestIndicatorsTest extends TestCase
 
         $this->getJson(route('admin.notifications.unread-count'))
             ->assertJsonPath('request_updates.work_request', false)
-            ->assertJsonPath('request_updates.borrow_request', true);
+            ->assertJsonPath('request_updates.borrow_request', true)
+            ->assertJsonPath('request_updates.work_request_count', 0)
+            ->assertJsonPath('request_updates.borrow_request_count', 1);
 
         $this->get(route('admin.borrow-requests.index'))->assertOk();
         $this->assertNotNull($borrowRequestNotification->fresh()->read_at);
 
         $this->getJson(route('admin.notifications.unread-count'))
             ->assertJsonPath('request_updates.work_request', false)
-            ->assertJsonPath('request_updates.borrow_request', false);
+            ->assertJsonPath('request_updates.borrow_request', false)
+            ->assertJsonPath('request_updates.borrow_request_count', 0);
+    }
+
+    public function test_admin_borrow_request_list_uses_clear_labels_and_singular_item_count(): void
+    {
+        $employee = $this->createEmployee();
+        $inventory = $this->createInventory();
+        $borrowRequest = BorrowRequest::create([
+            'employee_id' => $employee->id,
+            'status' => 'pending',
+            'reason' => 'Testing the borrow request list labels.',
+            'borrow_date' => now()->toDateString(),
+            'due_date' => now()->addDays(7)->toDateString(),
+        ]);
+        $borrowRequest->borrowItems()->create([
+            'inventory_id' => $inventory->id,
+            'quantity' => 1,
+            'reserved_quantity' => 1,
+            'condition_borrowed' => 'good',
+        ]);
+
+        $this->actingAs($this->createAdmin())
+            ->get(route('admin.borrow-requests.index'))
+            ->assertOk()
+            ->assertSee('Borrow Request #')
+            ->assertSee('1 item')
+            ->assertDontSee('1 items')
+            ->assertSee('aria-label="View borrow request '.$borrowRequest->request_number.'"', false);
     }
 
     public function test_mark_all_read_updates_notifications_for_admins_and_employees(): void

@@ -9,8 +9,9 @@ services:
     image: rgv-system-app:${APP_COMMIT:-local}
     env_file: Backend/.env
     environment:
-      APP_ENV: production
-      APP_DEBUG: "false"
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_URL: ${APP_URL:-http://localhost}
       APP_COMMIT: ${APP_COMMIT:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
@@ -54,14 +55,11 @@ services:
   # ---------------------------------------------------------------------
   caddy:
     image: caddy:2-alpine
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:-localhost}
     depends_on:
       - app
       - web
     ports:
-      - "80:80"
-      - "443:443"
+      - "127.0.0.1:80:80"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -84,7 +82,8 @@ services:
       - backend
 
   # ---------------------------------------------------------------------
-  # Public HTTPS address via Cloudflare Tunnel (rubric hosting option A).
+  # Public HTTPS address via Cloudflare Tunnel. Cloudflare terminates HTTPS;
+  # cloudflared forwards requests to Caddy over the private Compose network.
   # Opt-in: `docker compose --profile tunnel up -d`.
   # ---------------------------------------------------------------------
   tunnel:

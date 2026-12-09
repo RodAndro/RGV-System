@@ -73,13 +73,6 @@
                 </div>
 
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Unit Cost</label>
-                    <input type="number" name="unit_cost" value="{{ old('unit_cost') }}" min="0" step="0.01"
-                        class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
-                        placeholder="Enter unit cost">
-                </div>
-
-                <div>
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Low Stock Threshold *</label>
                     <input type="number" name="low_stock_threshold" value="{{ old('low_stock_threshold', 5) }}" required min="0"
                         class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
@@ -112,13 +105,6 @@
                     <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Date Added *</label>
                     <input type="date" name="date_added" value="{{ old('date_added', date('Y-m-d')) }}" required
                         class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100">
-                </div>
-
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Location</label>
-                    <input type="text" name="location" value="{{ old('location') }}"
-                        class="w-full px-4 py-3 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-[#2563eb] focus:border-[#2563eb] transition-all bg-gray-50 dark:bg-gray-800 dark:text-gray-100"
-                        placeholder="Storage location">
                 </div>
 
                 <div class="md:col-span-2">

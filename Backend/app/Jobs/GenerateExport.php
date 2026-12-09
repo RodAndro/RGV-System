@@ -19,9 +19,7 @@ class GenerateExport implements ShouldQueue
 
     public int $timeout = 900;
 
-    public function __construct(private readonly int $exportLogId)
-    {
-    }
+    public function __construct(private readonly int $exportLogId) {}
 
     public function handle(): void
     {
@@ -29,14 +27,17 @@ class GenerateExport implements ShouldQueue
         $log->update(['status' => 'processing', 'started_at' => now()]);
 
         try {
-            $filePath = 'exports/' . $log->type . '-' . $log->id . '-' . now()->format('YmdHis') . '.' . $log->format;
+            $filePath = 'exports/'.$log->type.'-'.$log->id.'-'.now()->format('YmdHis').'.'.$log->format;
             $export = $this->makeExport($log);
 
             if ($log->format === 'pdf') {
                 $items = $export::buildQuery($log->filters ?? [])->limit(50000)->get();
                 $view = $log->type === 'bookings' ? 'pdf.bookings' : 'pdf.inventory';
                 $variable = $log->type === 'bookings' ? 'bookings' : 'inventories';
-                $pdf = Pdf::loadView($view, [$variable => $items]);
+                $pdf = Pdf::loadView($view, [
+                    $variable => $items,
+                    'includeSignatures' => true,
+                ]);
                 if ($log->type === 'bookings') {
                     $pdf->setPaper('a4', 'landscape');
                 }

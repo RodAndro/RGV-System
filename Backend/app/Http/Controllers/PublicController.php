@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
-use App\Models\Inventory;
 use App\Models\PhilippineLocation;
 use App\Models\User;
 use App\Notifications\NewBookingReceived;
@@ -325,18 +324,5 @@ class PublicController extends Controller
             null, '' => '—',
             default => ucfirst(str_replace(['-', '_'], ' ', $category)),
         };
-    }
-
-    /**
-     * Resolve an inventory item exclusively from its immutable QR token.
-     * The token is the only input used for lookup — never an item ID.
-     */
-    public function qrLookup(string $token)
-    {
-        abort_unless(preg_match('/\AQR-[A-Z0-9]{32}\z/', $token) === 1, 404);
-
-        $inventory = Inventory::where('qr_token', $token)->firstOrFail();
-
-        return view('public.inventory-qr', compact('inventory'));
     }
 }

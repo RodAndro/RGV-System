@@ -83,17 +83,13 @@ class InventoryQrTest extends TestCase
         $this->assertGreaterThan(500, $darkPixels);
         $this->assertLessThanOrEqual(12, abs((($minX + $maxX) / 2) - 300));
 
-        $this->get(route('inventory.qr.show', ['token' => $inventory->qr_token]))
-            ->assertOk()
-            ->assertViewHas('inventory', fn (Inventory $resolved) => $resolved->is($inventory));
-
         $this->assertSame($inventory->qr_token, $inventory->fresh()->qr_token);
         $this->expectException(LogicException::class);
         $inventory->qr_token = 'QR-'.str_repeat('A', 32);
         $inventory->save();
     }
 
-    public function test_qr_endpoint_rejects_invalid_tokens_and_non_admin_users(): void
+    public function test_non_admin_users_cannot_download_admin_qr_labels(): void
     {
         $category = InventoryCategory::create([
             'name' => 'Tools',
@@ -102,11 +98,14 @@ class InventoryQrTest extends TestCase
         ]);
         $inventory = Inventory::factory()->create(['category_id' => $category->id]);
 
-        $this->get(route('inventory.qr.show', ['token' => 'not-a-valid-token']))
-            ->assertNotFound();
-
         $this->actingAs(User::factory()->create())
             ->get(route('admin.inventories.qrcode', ['token' => $inventory->qr_token]))
             ->assertForbidden();
+    }
+
+    public function test_anonymous_inventory_browsing_and_qr_lookup_are_unavailable(): void
+    {
+        $this->getJson('/api/inventories')->assertNotFound();
+        $this->get('/inventory/qr/QR-'.str_repeat('A', 32))->assertNotFound();
     }
 }

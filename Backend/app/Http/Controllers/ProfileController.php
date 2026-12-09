@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\User;
+use App\Services\SupabaseAuthAdminService;
+use App\Services\SupabaseAuthSyncException;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,13 +44,32 @@ class ProfileController extends Controller
     /**
      * Delete the user's account.
      */
-    public function destroy(Request $request): RedirectResponse
-    {
+    public function destroy(
+        Request $request,
+        SupabaseAuthAdminService $supabaseAuth,
+    ): RedirectResponse {
         $request->validateWithBag('userDeletion', [
             'password' => ['required', 'current_password'],
         ]);
 
         $user = $request->user();
+
+        if ($user->isAdmin() && ! User::role('admin')->whereKeyNot($user->getKey())->exists()) {
+            return Redirect::route('profile.edit')
+                ->with('error', 'The last administrator account cannot be deleted.');
+        }
+
+        if ($user->supabase_auth_id !== null) {
+            try {
+                $supabaseAuth->syncUser($user, isActive: false);
+            } catch (SupabaseAuthSyncException $exception) {
+                return Redirect::route('profile.edit')->with('error', $exception->getMessage());
+            }
+        }
+
+        $user->forceFill(['is_active' => false])->save();
+        $user->tokens()->delete();
+        \DB::table('sessions')->where('user_id', $user->id)->delete();
 
         Auth::logout();
 
@@ -76,7 +98,7 @@ class ProfileController extends Controller
         $bookings = $request->user()->bookings()->latest()->get();
 
         return Pdf::loadView('pdf.bookings', compact('bookings'))
-            ->download('order-history-' . now()->format('Y-m-d') . '.pdf');
+            ->download('order-history-'.now()->format('Y-m-d').'.pdf');
     }
 
     public function enableMfa(Request $request): RedirectResponse
@@ -96,6 +118,7 @@ class ProfileController extends Controller
     public function totpCode(Request $request)
     {
         $code = $request->user()->getCurrentTotpCode();
+
         return response()->json(['code' => $code]);
     }
 

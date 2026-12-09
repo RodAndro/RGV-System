@@ -57,5 +57,26 @@
     <div class="total-row">
         <p>Total Bookings: {{ $bookings->count() }}</p>
     </div>
+
+    @if($includeSignatures ?? false)
+        <div class="signature-section signature-approval-section">
+            <table class="signature-approval-table">
+                <tbody>
+                    <tr>
+                        <td>
+                            <div class="signature-role">Signed by</div>
+                            <div class="signature-line"></div>
+                            <p class="signature-label">Signature over Printed Name</p>
+                        </td>
+                        <td>
+                            <div class="signature-role">Witnessed by</div>
+                            <div class="signature-line"></div>
+                            <p class="signature-label">Signature over Printed Name</p>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    @endif
 </body>
 </html>

@@ -6,15 +6,20 @@ use App\Exports\BookingsExport;
 use App\Exports\InventoryExport;
 use App\Exports\UsersExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PdfExportController;
 use App\Jobs\GenerateExport;
 use App\Jobs\ProcessInventoryImport;
 use App\Jobs\ProcessUsersImport;
 use App\Models\Booking;
 use App\Models\ExportLog;
 use App\Models\ImportLog;
+use App\Models\InventoryCategory;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 class ImportExportController extends Controller
 {
@@ -95,6 +100,7 @@ class ImportExportController extends Controller
             return response()->json($preview);
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
+
             return response()->json(['error' => $e->getMessage()], 422);
         }
     }
@@ -163,7 +169,7 @@ class ImportExportController extends Controller
     {
         $format = $request->input('format', 'xlsx');
         abort_if($format === 'pdf', 422, 'User PDF export is not available; use XLSX or CSV.');
-        $count = \App\Models\User::count();
+        $count = User::count();
 
         return $this->exportOrQueue(
             $request,
@@ -173,13 +179,13 @@ class ImportExportController extends Controller
             [],
             $count,
             fn () => new UsersExport(true),
-            'users-redacted-' . now()->format('Y-m-d') . '.' . $format
+            'users-redacted-'.now()->format('Y-m-d').'.'.$format
         );
     }
 
     public function customerInvoice(Booking $booking)
     {
-        return app(\App\Http\Controllers\PdfExportController::class)->exportBooking($booking);
+        return app(PdfExportController::class)->exportBooking($booking);
     }
 
     public function downloadExport(ExportLog $exportLog)
@@ -224,7 +230,8 @@ class ImportExportController extends Controller
         if ($format === 'json') {
             $export = $exportFactory();
             $data = $export->query()->get()->map(fn ($row) => $export->map($row));
-            return response()->json($data)->header('Content-Disposition', 'attachment; filename="' . $fileName . '"');
+
+            return response()->json($data)->header('Content-Disposition', 'attachment; filename="'.$fileName.'"');
         }
 
         if ($format === 'xml') {
@@ -232,9 +239,10 @@ class ImportExportController extends Controller
             $data = $export->query()->get()->map(fn ($row) => $export->map($row))->toArray();
             $xml = new \SimpleXMLElement('<?xml version="1.0" encoding="UTF-8"?><root></root>');
             $this->arrayToXml($data, $xml);
+
             return response($xml->asXML(), 200, [
                 'Content-Type' => 'application/xml',
-                'Content-Disposition' => 'attachment; filename="' . str_replace('.json', '.xml', $fileName) . '"',
+                'Content-Disposition' => 'attachment; filename="'.str_replace('.json', '.xml', $fileName).'"',
             ]);
         }
 
@@ -279,7 +287,7 @@ class ImportExportController extends Controller
 
     private function previewInventoryImport(string $path): array
     {
-        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+        $spreadsheet = IOFactory::load($path);
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray();
         $headers = array_map('strtolower', array_shift($rows));
@@ -311,7 +319,7 @@ class ImportExportController extends Controller
 
     private function previewUsersImport(string $path): array
     {
-        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+        $spreadsheet = IOFactory::load($path);
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray();
         $headers = array_map('strtolower', array_shift($rows));
@@ -389,24 +397,28 @@ class ImportExportController extends Controller
             }
             if (empty($data['category'] ?? null)) {
                 $errors[] = 'Category is required';
+            } elseif (! InventoryCategory::active()
+                ->whereRaw('LOWER(name) = ?', [Str::lower(trim($data['category']))])
+                ->exists()) {
+                $errors[] = 'Category must match an active inventory category';
             }
-            if (!isset($data['quantity']) || filter_var($data['quantity'], FILTER_VALIDATE_INT) === false || $data['quantity'] < 0) {
+            if (! isset($data['quantity']) || filter_var($data['quantity'], FILTER_VALIDATE_INT) === false || $data['quantity'] < 0) {
                 $errors[] = 'Quantity must be a whole number greater than or equal to zero';
             }
-            if (isset($data['unit_cost']) && (!is_numeric($data['unit_cost']) || $data['unit_cost'] < 0)) {
+            if (isset($data['unit_cost']) && (! is_numeric($data['unit_cost']) || $data['unit_cost'] < 0)) {
                 $errors[] = 'Unit cost must be 0 or greater';
             }
-            if (isset($data['status']) && !in_array($data['status'], ['available', 'borrowed', 'maintenance', 'damaged'], true)) {
+            if (isset($data['status']) && ! in_array($data['status'], ['available', 'borrowed', 'maintenance', 'damaged'], true)) {
                 $errors[] = 'Status is invalid';
             }
-            if (isset($data['condition']) && !in_array($data['condition'], ['new', 'good', 'fair', 'poor'], true)) {
+            if (isset($data['condition']) && ! in_array($data['condition'], ['new', 'good', 'fair', 'poor'], true)) {
                 $errors[] = 'Condition is invalid';
             }
         } else {
             if (empty($data['name'] ?? null)) {
                 $errors[] = 'Name is required';
             }
-            if (empty($data['email'] ?? null) || !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            if (empty($data['email'] ?? null) || ! filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'Valid email is required';
             }
         }
